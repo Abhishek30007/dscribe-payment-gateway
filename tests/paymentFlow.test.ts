@@ -1,0 +1,256 @@
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { usePaymentFlow } from '../src/hooks/usePaymentFlow';
+import {
+  GATEWAY_RESPONSE_DELAY_MS,
+  GATEWAY_SLOW_DELAY_MS,
+  processMockPayment,
+} from '../src/services/mockGateway';
+import { usePaymentStore } from '../src/store/usePaymentStore';
+import type { GatewayResponse, PaymentPayload } from '../src/types/payment';
+import {
+  STORAGE_KEY,
+  clearTransactions,
+  loadTransactions,
+  upsertTransaction,
+} from '../src/utils/storage';
+
+const SAMPLE_PAYLOAD: PaymentPayload = {
+  transactionId: '11111111-1111-4111-8111-111111111111',
+  amountMinorUnits: 149950,
+  currency: 'INR',
+  cardholderName: 'Abhishek Kumar',
+  cardLast4: '4242',
+  cardNetwork: 'visa',
+  expiry: '08/29',
+};
+
+describe('SLICE-2: Mock Gateway, Store, Storage & 6s AbortController Flow (BR-4, BR-5)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    usePaymentStore.getState().clearHistory();
+    usePaymentStore.getState().resetFlow();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  describe('storage.ts upsertTransaction', () => {
+    it('upserts by transactionId without creating duplicate rows across retries', () => {
+      upsertTransaction({
+        id: 'tx-1',
+        amountMinorUnits: 50000,
+        currency: 'INR',
+        status: 'Processing',
+        attempts: 1,
+        timestamp: '2026-12-18T10:00:00.000Z',
+        lastErrorReason: null,
+        cardLast4: '4242',
+        cardNetwork: 'visa',
+        cardholderName: 'Abhishek Kumar',
+      });
+
+      upsertTransaction({
+        id: 'tx-1',
+        amountMinorUnits: 50000,
+        currency: 'INR',
+        status: 'Timeout',
+        attempts: 1,
+        timestamp: '2026-12-18T10:00:06.000Z',
+        lastErrorReason: 'Gateway timed out after 6 seconds.',
+        cardLast4: '4242',
+        cardNetwork: 'visa',
+        cardholderName: 'Abhishek Kumar',
+      });
+
+      const finalRows = upsertTransaction({
+        id: 'tx-1',
+        amountMinorUnits: 50000,
+        currency: 'INR',
+        status: 'Success',
+        attempts: 2,
+        timestamp: '2026-12-18T10:00:08.000Z',
+        lastErrorReason: null,
+        cardLast4: '4242',
+        cardNetwork: 'visa',
+        cardholderName: 'Abhishek Kumar',
+        gatewayReference: 'DSB-999999',
+      });
+
+      expect(finalRows).toHaveLength(1);
+      expect(finalRows[0]?.status).toBe('Success');
+      expect(finalRows[0]?.attempts).toBe(2);
+      expect(loadTransactions()).toHaveLength(1);
+      expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull();
+
+      clearTransactions();
+      expect(loadTransactions()).toHaveLength(0);
+    });
+  });
+
+  describe('mockGateway.ts', () => {
+    it('resolves Success (~60% branch) after ~2s', async () => {
+      const controller = new AbortController();
+      const promise = processMockPayment(SAMPLE_PAYLOAD, controller.signal, () => 0.3);
+
+      await vi.advanceTimersByTimeAsync(GATEWAY_RESPONSE_DELAY_MS);
+      const result = await promise;
+      expect(result.ok).toBe(true);
+    });
+
+    it('resolves Failed (~25% branch) with a reason string after ~2s', async () => {
+      const controller = new AbortController();
+      const promise = processMockPayment(SAMPLE_PAYLOAD, controller.signal, () => 0.7);
+
+      await vi.advanceTimersByTimeAsync(GATEWAY_RESPONSE_DELAY_MS);
+      const result = await promise;
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.reason.length).toBeGreaterThan(5);
+      }
+    });
+
+    it('delays 8000ms on slow branch (~15%) and rejects with AbortError when aborted at 6000ms', async () => {
+      const controller = new AbortController();
+      const promise = processMockPayment(SAMPLE_PAYLOAD, controller.signal, () => 0.95);
+      const rejectionCheck = expect(promise).rejects.toMatchObject({ name: 'AbortError' });
+
+      await vi.advanceTimersByTimeAsync(6000);
+      controller.abort();
+
+      await rejectionCheck;
+    });
+
+    it('resolves if slow 8000ms branch is not aborted', async () => {
+      const controller = new AbortController();
+      const promise = processMockPayment(SAMPLE_PAYLOAD, controller.signal, () => 0.95);
+
+      await vi.advanceTimersByTimeAsync(GATEWAY_SLOW_DELAY_MS);
+      const result = await promise;
+      expect(result.ok).toBe(true);
+    });
+  });
+
+  describe('usePaymentFlow hook: 6s timeout, idempotent UUID, max 3 retries', () => {
+    it('aborts an 8s slow gateway response cleanly at 6000ms and sets Timeout state', async () => {
+      const slowGateway = (
+        _payload: PaymentPayload,
+        signal: AbortSignal,
+      ): Promise<GatewayResponse> => {
+        return new Promise((resolve, reject) => {
+          const timer = setTimeout(() => {
+            resolve({
+              ok: true,
+              gatewayReference: 'DSB-LATE',
+              settledAt: new Date().toISOString(),
+            });
+          }, 8000);
+
+          signal.addEventListener(
+            'abort',
+            () => {
+              clearTimeout(timer);
+              reject(new DOMException('Request timed out', 'AbortError'));
+            },
+            { once: true },
+          );
+        });
+      };
+
+      const { result } = renderHook(() => usePaymentFlow({ gateway: slowGateway }));
+
+      act(() => {
+        result.current.handleFieldChange('cardholderName', 'Abhishek Kumar');
+        result.current.handleFieldChange('cardNumber', '4242424242424242');
+        result.current.handleFieldChange('expiry', '08/29');
+        result.current.handleFieldChange('cvv', '123');
+        result.current.handleFieldChange('amount', '999.50');
+      });
+
+      expect(result.current.isSubmitDisabled).toBe(false);
+
+      act(() => {
+        void result.current.handleSubmit();
+      });
+
+      expect(result.current.status).toBe('Processing');
+      expect(result.current.attemptCount).toBe(1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5999);
+      });
+      expect(result.current.status).toBe('Processing');
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(result.current.status).toBe('Timeout');
+      expect(result.current.lastErrorReason).toMatch(/timed out/i);
+      expect(result.current.transactions).toHaveLength(1);
+      expect(result.current.transactions[0]?.status).toBe('Timeout');
+    });
+
+    it('generates crypto.randomUUID once, reuses the exact transactionId across up to 3 attempts, and disables retry after Attempt 3', async () => {
+      const seenIds: string[] = [];
+      const fixedUuid = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+      vi.spyOn(crypto, 'randomUUID').mockReturnValue(fixedUuid);
+
+      const failingGateway = async (
+        payload: PaymentPayload,
+      ): Promise<GatewayResponse> => {
+        seenIds.push(payload.transactionId);
+        return {
+          ok: false,
+          errorCode: 'INSUFFICIENT_FUNDS',
+          reason: 'Card declined due to insufficient funds.',
+        };
+      };
+
+      const { result } = renderHook(() => usePaymentFlow({ gateway: failingGateway }));
+
+      act(() => {
+        result.current.handleFieldChange('cardholderName', 'Abhishek Kumar');
+        result.current.handleFieldChange('cardNumber', '4242424242424242');
+        result.current.handleFieldChange('expiry', '08/29');
+        result.current.handleFieldChange('cvv', '123');
+        result.current.handleFieldChange('amount', '250.00');
+      });
+
+      // Attempt 1
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+      expect(result.current.status).toBe('Failed');
+      expect(result.current.attemptCount).toBe(1);
+      expect(result.current.canRetry).toBe(true);
+
+      // Attempt 2
+      await act(async () => {
+        await result.current.handleRetry();
+      });
+      expect(result.current.status).toBe('Failed');
+      expect(result.current.attemptCount).toBe(2);
+      expect(result.current.canRetry).toBe(true);
+
+      // Attempt 3
+      await act(async () => {
+        await result.current.handleRetry();
+      });
+      expect(result.current.status).toBe('Failed');
+      expect(result.current.attemptCount).toBe(3);
+      expect(result.current.canRetry).toBe(false);
+
+      // Attempt 4 must be ignored
+      await act(async () => {
+        await result.current.handleRetry();
+      });
+      expect(seenIds).toEqual([fixedUuid, fixedUuid, fixedUuid]);
+      expect(result.current.transactions).toHaveLength(1);
+      expect(result.current.transactions[0]?.id).toBe(fixedUuid);
+      expect(result.current.transactions[0]?.attempts).toBe(3);
+    });
+  });
+});

@@ -1,0 +1,146 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../src/App';
+import { usePaymentStore } from '../src/store/usePaymentStore';
+import type { GatewayResponse, PaymentPayload } from '../src/types/payment';
+
+describe('SLICE-3: Payment UI, Live Preview, A11y, Focus Management & History Modal (BR-3, BR-6)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    usePaymentStore.getState().clearHistory();
+    usePaymentStore.getState().resetFlow();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('wires every input with visible <label>, aria-describedby, aria-invalid, and updates CardPreview live', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const nameInput = screen.getByLabelText(/cardholder name/i);
+    const numberInput = screen.getByLabelText(/card number/i);
+    const expiryInput = screen.getByLabelText(/expiry/i);
+    const cvvInput = screen.getByLabelText(/cvv/i);
+    const amountInput = screen.getByLabelText(/amount/i);
+    const currencySelect = screen.getByLabelText(/currency/i);
+
+    expect(nameInput).toBeInTheDocument();
+    expect(numberInput).toBeInTheDocument();
+    expect(expiryInput).toBeInTheDocument();
+    expect(cvvInput).toBeInTheDocument();
+    expect(amountInput).toBeInTheDocument();
+    expect(currencySelect).toBeInTheDocument();
+
+    const submitButton = screen.getByRole('button', { name: /pay/i });
+    expect(submitButton).toBeDisabled();
+
+    // Trigger invalid card number error and check aria-invalid + aria-describedby
+    await user.type(numberInput, '4242424242424243');
+    expect(numberInput).toHaveAttribute('aria-invalid', 'true');
+    const describedById = numberInput.getAttribute('aria-describedby');
+    expect(describedById).toBeTruthy();
+    if (describedById) {
+      const errorText = document.getElementById(describedById.split(' ')[0] ?? '');
+      expect(errorText?.textContent).toMatch(/invalid card number/i);
+    }
+
+    // Fix card number and complete form -> live preview updates
+    await user.clear(numberInput);
+    await user.type(nameInput, 'Abhishek Kumar');
+    await user.type(numberInput, '4242424242424242');
+    await user.type(expiryInput, '0829');
+    await user.type(cvvInput, '123');
+    await user.type(amountInput, '1499.50');
+
+    expect(numberInput).toHaveValue('4242 4242 4242 4242');
+    expect(expiryInput).toHaveValue('08/29');
+    expect(submitButton).toBeEnabled();
+
+    const preview = screen.getByTestId('card-preview');
+    expect(preview).toHaveTextContent('Abhishek Kumar');
+    expect(preview).toHaveTextContent('08/29');
+    expect(preview).toHaveTextContent('4242');
+    expect(preview).toHaveTextContent(/visa/i);
+  });
+
+  it('transitions programmatic focus to result heading after Processing -> Success and opens transaction modal', async () => {
+    const user = userEvent.setup();
+    const successGateway = async (
+      payload: PaymentPayload,
+    ): Promise<GatewayResponse> => {
+      return {
+        ok: true,
+        gatewayReference: `DSB-${payload.cardLast4}`,
+        settledAt: '2026-12-18T12:00:00.000Z',
+      };
+    };
+
+    render(<App gateway={successGateway} />);
+
+    await user.type(screen.getByLabelText(/cardholder name/i), 'Abhishek Kumar');
+    await user.type(screen.getByLabelText(/card number/i), '4242424242424242');
+    await user.type(screen.getByLabelText(/expiry/i), '0829');
+    await user.type(screen.getByLabelText(/cvv/i), '123');
+    await user.type(screen.getByLabelText(/amount/i), '500');
+
+    await user.click(screen.getByRole('button', { name: /pay/i }));
+
+    const resultHeading = await screen.findByRole('heading', {
+      name: /payment successful/i,
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(resultHeading);
+    });
+
+    // Click transaction in history to open detail modal
+    const historyTrigger = screen.getByRole('button', {
+      name: /view transaction/i,
+    });
+    await user.click(historyTrigger);
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveTextContent('DSB-4242');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('supports retry up to 3 attempts on failure and disables retry after Attempt 3', async () => {
+    const user = userEvent.setup();
+    const failGateway = async (): Promise<GatewayResponse> => ({
+      ok: false,
+      errorCode: 'DO_NOT_HONOR',
+      reason: 'Issuing bank declined authorization.',
+    });
+
+    render(<App gateway={failGateway} />);
+
+    await user.type(screen.getByLabelText(/cardholder name/i), 'Abhishek Kumar');
+    await user.type(screen.getByLabelText(/card number/i), '4242424242424242');
+    await user.type(screen.getByLabelText(/expiry/i), '0829');
+    await user.type(screen.getByLabelText(/cvv/i), '123');
+    await user.type(screen.getByLabelText(/amount/i), '750');
+
+    await user.click(screen.getByRole('button', { name: /pay/i }));
+
+    expect(
+      await screen.findByRole('heading', { name: /payment failed/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/attempt 1 of 3/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /retry payment/i }));
+    expect(await screen.findByText(/attempt 2 of 3/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /retry payment/i }));
+    expect(await screen.findByText(/attempt 3 of 3/i)).toBeInTheDocument();
+
+    expect(
+      screen.queryByRole('button', { name: /retry payment/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(/maximum.*3.*attempts/i)).toBeInTheDocument();
+  });
+});

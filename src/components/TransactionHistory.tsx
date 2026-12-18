@@ -107,13 +107,15 @@ export function TransactionHistory({
             <li key={tx.id} className="py-3 first:pt-0 last:pb-0">
               <button
                 type="button"
-                aria-label={`View transaction ${tx.id.slice(0, 8)} (${tx.status})`}
                 onClick={(event) => {
                   lastTriggerRef.current = event.currentTarget;
                   onSelectTransaction(tx.id);
                 }}
                 className="flex w-full items-center justify-between gap-3 rounded-xl p-2 text-left transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
               >
+                <span className="sr-only">
+                  View transaction {tx.id.slice(0, 8)}{' '}
+                </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-sm font-bold text-slate-900">

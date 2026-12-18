@@ -88,7 +88,7 @@ export function CardPreview({
               type="button"
               onClick={() => setShowFullNumber((prev) => !prev)}
               aria-pressed={showFullNumber}
-              aria-label={showFullNumber ? 'Hide card digits' : 'Show card digits'}
+              aria-label={showFullNumber ? 'Mask card digits' : 'Reveal card digits'}
               className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-medium text-slate-100 transition hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
               {showFullNumber ? (

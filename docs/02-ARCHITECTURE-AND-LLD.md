@@ -17,7 +17,8 @@ src/
 └── utils/
     ├── cardValidation.ts            Card type detection, formatting and field validation
     ├── formatTimestamp.ts           Date display for history
-    └── storage.ts                   Reads and writes history in localStorage
+    ├── removeRetryAdvice.ts         Hides old retry advice in history details
+    └── storage.ts                   Reads, merges and writes history in localStorage
 ```
 
 ## Payment status
@@ -44,6 +45,8 @@ A decline and a connection problem both have the status Failed. The store's `fai
 ## Saved history
 
 - Rows are stored in localStorage by transaction ID, so a retry updates its row and does not add one.
+- Every save starts from the list in localStorage, so payments from other tabs are kept. The `storage` event updates the other open tabs.
+- Saved failure reasons state only what happened. Retry advice appears on the result screen.
 - Only the last 4 card digits are saved. The full number and the CVV are never stored.
 - When the page loads, a row still marked Processing becomes Timeout, because its request was lost in the refresh.
 - If the browser blocks storage, the page still works but history is not kept.

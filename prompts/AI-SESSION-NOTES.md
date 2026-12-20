@@ -40,7 +40,7 @@
 
 ## Second round (Claude Code, Claude Opus 5.5)
 
-The work was a written list of sections, done in order with one commit each. Typecheck and tests ran after every section. Some rules from the first version changed here, such as accepting cards in their expiry month.
+The work started from a written list of sections, done in order with one commit each. Reviews of the finished app then led to more fixes, listed at the end. Typecheck and tests ran before every commit that changed code. Some rules from the first version changed here, such as accepting cards in their expiry month.
 
 - **Double payments**: The form is hidden after a result, and submit works only while Idle.
 - **Network errors and timeouts**: A connection problem has its own heading and message. Only our own 6-second timer counts as a timeout. Retry is refused after Success.
@@ -48,3 +48,12 @@ The work was a written list of sections, done in order with one commit each. Typ
 - **Validation**: Changed the rules for expiry, names, card networks and amounts. Errors appear after the first blur, and the cursor stays in place while editing.
 - **Focus and mobile**: Focus moves to the Processing and result headings, then to Amount for a new payment. The details dialog traps focus and scrolls on short screens.
 - **Cleanup, wording and docs**: Renamed types, removed repeated code, simplified the text on the page and rewrote the README.
+
+Fixes after the reviews:
+
+- **Final attempt**: After 3 attempts the screen shows one final message and no retry advice. A timeout also warns that the outcome is unknown.
+- **Large amounts**: They now get their own error.
+- **Two open tabs**: Each tab used to overwrite the other's history. Saves now merge, and open tabs update each other.
+- **Expiry**: Pasted or autofilled dates such as `08/2029` and `8/29` are read correctly.
+- **History reasons**: They state what happened and no longer include retry advice.
+- **Tests**: Breaking the code on purpose showed gaps. New tests cover the gateway odds, the CVV error link, the form's card badge and the history timestamp.

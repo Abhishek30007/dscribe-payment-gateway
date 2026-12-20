@@ -12,7 +12,7 @@ A payment checkout page built with React and TypeScript for the DScribe (Unriddl
 - Simulates a gateway: about 60% of payments succeed, 25% are declined, and 15% are too slow and time out after 6 seconds.
 - Shows separate screens for a decline, a timeout and a connection problem.
 - Lets you retry a failed payment. One payment can have 3 attempts in total, all with the same transaction ID.
-- Saves the transaction history in the browser, with one row per payment.
+- Saves the transaction history in the browser, with one row per payment. Open tabs share the same history and update each other.
 
 ## Setup
 
@@ -78,13 +78,13 @@ The payment status and the history are used by several parts of the page. Zustan
 - There is no real gateway or server. Every result is simulated in the browser.
 - History stays in one browser and keeps the latest 50 payments.
 - If the page is refreshed during a payment, that payment is marked as Timeout and cannot be retried.
-- Opening the site in a second tab during a payment also marks that payment as Timeout until the first tab finishes.
+- Opening the site in a second tab during a payment shows that payment as Timeout in both tabs until it finishes. Both tabs then show the real result.
 
 ## AI use
 
 I used AI coding tools for most of the code, tests and documentation.
 
 - **First version:** Antigravity planned the work, then wrote the app, the tests and the first documentation.
-- **Second round:** Claude Code (Claude Opus 5.5) worked through a list of fixes I gave it, one commit per section. They covered double payments, network errors and timeouts, transaction history, validation, focus and mobile layout, code cleanup, wording and these docs. It also ran the tests and deployed the site.
+- **Second round:** Claude Code (Claude Opus 5.5) worked through a list of fixes I gave it. They covered double payments, network errors and timeouts, transaction history, validation, focus and mobile layout, code cleanup, wording and these docs. It then checked the finished app against the assignment, fixed the problems that turned up, ran the tests and deployed the site.
 
 A summary of both rounds is in [prompts/AI-SESSION-NOTES.md](prompts/AI-SESSION-NOTES.md).

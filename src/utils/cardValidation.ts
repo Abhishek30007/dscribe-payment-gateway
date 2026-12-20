@@ -189,14 +189,25 @@ export function validateCardNumber(value: string): string | undefined {
 }
 
 /**
- * Auto-formats expiry input into MM/YY.
+ * Formats typed, pasted or autofilled expiry input as MM/YY.
+ * Also reads MM/YYYY, MMYYYY and a single-digit month such as 8/29.
  */
 export function formatExpiryInput(rawInput: string): string {
-  const digits = stripNonDigits(rawInput).slice(0, 4);
-  if (digits.length <= 2) {
-    return digits;
+  const digits = stripNonDigits(rawInput);
+  const parts = /^\D*(\d+)\D+(\d*)/.exec(rawInput);
+  let month = digits.slice(0, 2);
+  let year = digits.slice(2);
+
+  // Inserting a month digit can push one past the slash (112/9 means 11/29), so a long
+  // month is cut only when there are too many digits. A lone 0 is an unfinished month.
+  const typedMonth = parts?.[1] ?? '0';
+  if (typedMonth !== '0' && (typedMonth.length <= 2 || digits.length > 4)) {
+    month = typedMonth.slice(0, 2).padStart(2, '0');
+    year = parts?.[2] ?? '';
   }
-  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+
+  const shortYear = /^20\d{2}$/.test(year) ? year.slice(2) : year.slice(0, 2);
+  return shortYear ? `${month}/${shortYear}` : month;
 }
 
 /**

@@ -93,6 +93,30 @@ describe('Card formatting, BIN detection & validation', () => {
       expect(formatExpiryInput('092')).toBe('09/2');
     });
 
+    it.each([
+      ['08/2029', '08/29'],
+      ['08 / 2029', '08/29'],
+      ['082029', '08/29'],
+      ['8/29', '08/29'],
+      ['8/2029', '08/29'],
+      ['08/29', '08/29'],
+      ['8/', '08'],
+      ['08/295', '08/29'],
+      ['112/9', '11/29'],
+      ['108/29', '10/29'],
+    ])('reads the expiry %s as %s', (input, expected) => {
+      expect(formatExpiryInput(input)).toBe(expected);
+    });
+
+    it.each(['00/2029', '13/2029'])('still rejects the invalid month in %s', (input) => {
+      expect(validateExpiry(formatExpiryInput(input), dec2026)).toMatch(/month/i);
+    });
+
+    it('still rejects past and incomplete dates after formatting', () => {
+      expect(validateExpiry(formatExpiryInput('08/2025'), dec2026)).toMatch(/expired/i);
+      expect(validateExpiry(formatExpiryInput('08/2'), dec2026)).toMatch(/MM\/YY/);
+    });
+
     it('finds the cursor position after a number of digits', () => {
       expect(getCaretAfterDigits('4242 4242', 0)).toBe(0);
       expect(getCaretAfterDigits('4242 4242', 4)).toBe(4);

@@ -120,6 +120,34 @@ describe('Payment UI, Live Preview, A11y, Focus Management & History Modal', () 
     expect(expiryInput.selectionStart).toBe(1);
   });
 
+  it.each(['08/2029', '082029', '8/29'])('formats a pasted expiry of %s as 08/29', async (pasted) => {
+    const user = userEvent.setup();
+    render(<App />);
+    const expiryInput = screen.getByLabelText<HTMLInputElement>(/expiry/i);
+
+    await user.click(expiryInput);
+    await user.paste(pasted);
+    expect(expiryInput).toHaveValue('08/29');
+    expect(expiryInput.selectionStart).toBe(5);
+  });
+
+  it('lets the user type a single-digit month and correct a month digit', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const expiryInput = screen.getByLabelText(/expiry/i);
+
+    await user.type(expiryInput, '8/29');
+    expect(expiryInput).toHaveValue('08/29');
+
+    await user.clear(expiryInput);
+    await user.type(expiryInput, '1229');
+    await user.type(expiryInput, '{Backspace}1', {
+      initialSelectionStart: 2,
+      initialSelectionEnd: 2,
+    });
+    expect(expiryInput).toHaveValue('11/29');
+  });
+
   it('transitions programmatic focus to result heading after Processing -> Success and opens transaction modal', async () => {
     const user = userEvent.setup();
     const successGateway = async (

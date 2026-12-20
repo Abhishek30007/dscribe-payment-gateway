@@ -194,7 +194,9 @@ describe('Payment UI, Live Preview, A11y, Focus Management & History Modal', () 
     expect(
       screen.queryByRole('button', { name: /retry payment/i }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText(/maximum.*3.*attempts/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/couldn't complete this payment after 3 attempts/i),
+    ).toBeInTheDocument();
   });
 
   it.each<{ outcome: string; heading: RegExp; response: GatewayResponse }>([
@@ -344,18 +346,19 @@ describe('Payment UI, Live Preview, A11y, Focus Management & History Modal', () 
 
       const result = screen.getByRole('alert');
       expect(result).toHaveTextContent('Attempt 3 of 3');
-      expect(result).toHaveTextContent(/maximum of 3 attempts reached/i);
-      expect(result).not.toHaveTextContent(/retry safely|try again/i);
+      expect(result).toHaveTextContent(
+        "We couldn't complete this payment after 3 attempts. No further retries are allowed for this transaction. Please start a new payment.",
+      );
+      expect(result).not.toHaveTextContent(/retry|try again/i);
       expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument();
       expect(usePaymentStore.getState().transactions).toHaveLength(1);
       return result;
     }
 
-    it('says the status is unconfirmed after the third timeout, also in history', async () => {
+    it('shows the final message after the third timeout, and saves a final reason in history', async () => {
       const result = await useAllAttempts(slowGateway);
 
-      expect(result).toHaveTextContent(/no retries remain for this transaction ID/i);
-      expect(result).toHaveTextContent(/could not confirm/i);
+      expect(result).toHaveTextContent('Payment Timed Out');
       expect(usePaymentStore.getState().transactions[0]?.lastErrorReason).toMatch(
         /no retries remain/i,
       );
@@ -367,7 +370,6 @@ describe('Payment UI, Live Preview, A11y, Focus Management & History Modal', () 
       });
 
       expect(result).toHaveTextContent('Connection problem');
-      expect(result).toHaveTextContent(/no retries remain for this transaction ID/i);
     });
 
     it('keeps the decline reason after the third decline', async () => {
@@ -377,7 +379,7 @@ describe('Payment UI, Live Preview, A11y, Focus Management & History Modal', () 
         reason: 'Card declined by issuer due to insufficient funds.',
       }));
 
-      expect(result).toHaveTextContent(/insufficient funds/i);
+      expect(result).toHaveTextContent(/insufficient funds.*We couldn't complete/i);
       expect(result).not.toHaveTextContent(/before starting a new payment/i);
     });
 

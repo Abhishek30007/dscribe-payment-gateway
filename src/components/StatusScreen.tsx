@@ -172,6 +172,8 @@ export function StatusScreen({
   const isTimeout = status === 'Timeout';
   const failureHeading =
     failureKind === 'network' ? 'Connection problem' : 'Payment Failed';
+  // Timeout and network messages suggest a retry, so the final screen drops them.
+  const showReason = canRetry || failureKind === 'declined';
 
   return (
     <section
@@ -221,13 +223,15 @@ export function StatusScreen({
             </span>
           </div>
 
-          <p
-            className={`text-sm ${
-              isTimeout ? 'text-amber-950' : 'text-rose-950'
-            }`}
-          >
-            {lastErrorReason ?? 'The payment could not be completed.'}
-          </p>
+          {showReason && (
+            <p
+              className={`text-sm ${
+                isTimeout ? 'text-amber-950' : 'text-rose-950'
+              }`}
+            >
+              {lastErrorReason ?? 'The payment could not be completed.'}
+            </p>
+          )}
 
           {activeTransactionId && (
             <p className="break-all font-mono text-xs text-slate-800">
@@ -237,8 +241,9 @@ export function StatusScreen({
 
           {!canRetry && (
             <p className="rounded-lg border border-rose-300 bg-white/80 px-3 py-2 text-xs font-semibold text-rose-900">
-              Maximum of {maxAttempts} attempts reached. Retry is disabled for
-              this transaction.
+              We couldn't complete this payment after {maxAttempts} attempts. No
+              further retries are allowed for this transaction. Please start a
+              new payment.
             </p>
           )}
 

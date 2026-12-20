@@ -172,8 +172,14 @@ export function StatusScreen({
   const isTimeout = status === 'Timeout';
   const failureHeading =
     failureKind === 'network' ? 'Connection problem' : 'Payment Failed';
-  // Timeout and network messages suggest a retry, so the final screen drops them.
+  // On the final screen only a bank's reason adds to the final message.
   const showReason = canRetry || failureKind === 'declined';
+  let retryAdvice = '';
+  if (canRetry && isTimeout) {
+    retryAdvice = 'You can retry safely with the same transaction ID.';
+  } else if (canRetry && failureKind === 'network') {
+    retryAdvice = 'Check your internet connection and try again.';
+  }
 
   return (
     <section
@@ -229,7 +235,8 @@ export function StatusScreen({
                 isTimeout ? 'text-amber-950' : 'text-rose-950'
               }`}
             >
-              {lastErrorReason ?? 'The payment could not be completed.'}
+              {lastErrorReason ?? 'The payment could not be completed.'}{' '}
+              {retryAdvice}
             </p>
           )}
 

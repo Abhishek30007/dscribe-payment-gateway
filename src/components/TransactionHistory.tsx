@@ -4,6 +4,7 @@ import { MAX_PAYMENT_ATTEMPTS } from '../store/usePaymentStore';
 import type { Transaction, TransactionStatus } from '../types/payment';
 import { formatMinorUnits } from '../utils/cardValidation';
 import { formatTimestamp } from '../utils/formatTimestamp';
+import { removeRetryAdvice } from '../utils/removeRetryAdvice';
 
 interface TransactionHistoryProps {
   transactions: Transaction[];
@@ -258,7 +259,7 @@ export function TransactionHistory({
                     Failure / Timeout Reason
                   </dt>
                   <dd className="mt-1 text-xs text-rose-800">
-                    {selectedTransaction.lastErrorReason}
+                    {removeRetryAdvice(selectedTransaction.lastErrorReason)}
                   </dd>
                 </div>
               )}

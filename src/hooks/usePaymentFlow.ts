@@ -22,14 +22,9 @@ import {
 } from '../utils/cardValidation';
 
 export const PAYMENT_TIMEOUT_MS = 6000;
-const TIMEOUT_MESSAGE =
-  'Your payment timed out before we got a response. You can retry safely with the same transaction ID.';
-const NETWORK_ERROR_MESSAGE =
-  'We could not reach the payment service. Check your internet connection and try again.';
-const FINAL_TIMEOUT_MESSAGE =
-  'Your payment timed out and no retries remain for this transaction ID. We could not confirm the payment status.';
-const FINAL_NETWORK_ERROR_MESSAGE =
-  'We could not reach the payment service, and no retries remain for this transaction ID.';
+// These are saved in history, so they state facts. StatusScreen adds the retry advice.
+const TIMEOUT_REASON = `Payment timed out after ${PAYMENT_TIMEOUT_MS / 1000} seconds before receiving a confirmation.`;
+const NETWORK_ERROR_REASON = 'We could not reach the payment service.';
 
 export type PaymentGatewayFn = (
   payload: PaymentPayload,
@@ -185,21 +180,10 @@ export function usePaymentFlow(options?: UsePaymentFlowOptions) {
           return;
         }
 
-        const { attemptCount: attempt, maxAttempts: limit } =
-          usePaymentStore.getState();
-        const isFinalAttempt = attempt >= limit;
-
         if (timedOut) {
-          markTimeout(
-            payload.transactionId,
-            isFinalAttempt ? FINAL_TIMEOUT_MESSAGE : TIMEOUT_MESSAGE,
-          );
+          markTimeout(payload.transactionId, TIMEOUT_REASON);
         } else {
-          markFailed(
-            payload.transactionId,
-            isFinalAttempt ? FINAL_NETWORK_ERROR_MESSAGE : NETWORK_ERROR_MESSAGE,
-            'network',
-          );
+          markFailed(payload.transactionId, NETWORK_ERROR_REASON, 'network');
         }
       } finally {
         clearTimeout(timeoutId);

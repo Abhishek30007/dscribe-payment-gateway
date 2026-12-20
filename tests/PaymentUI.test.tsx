@@ -384,12 +384,12 @@ describe('Payment UI, Live Preview, A11y, Focus Management & History Modal', () 
       return result;
     }
 
-    it('shows the final message after the third timeout, and saves a final reason in history', async () => {
+    it('shows the final message after the third timeout, and saves a factual reason in history', async () => {
       const result = await useAllAttempts(slowGateway);
 
       expect(result).toHaveTextContent('Payment Timed Out');
-      expect(usePaymentStore.getState().transactions[0]?.lastErrorReason).toMatch(
-        /no retries remain/i,
+      expect(usePaymentStore.getState().transactions[0]?.lastErrorReason).toBe(
+        'Payment timed out after 6 seconds before receiving a confirmation.',
       );
     });
 
@@ -410,6 +410,20 @@ describe('Payment UI, Live Preview, A11y, Focus Management & History Modal', () 
 
       expect(result).toHaveTextContent(/insufficient funds.*We couldn't complete/i);
       expect(result).not.toHaveTextContent(/outcome is unknown/i);
+    });
+
+    it('gives retry advice on the result screen but not in the history details', async () => {
+      await submitPayment(slowGateway);
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /You can retry safely with the same transaction ID/,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /view transaction/i }));
+      const dialog = screen.getByRole('dialog');
+      expect(dialog).toHaveTextContent(
+        'Payment timed out after 6 seconds before receiving a confirmation.',
+      );
+      expect(dialog).not.toHaveTextContent(/retry safely|try again/i);
     });
 
     it('warns above Start New Payment that the outcome is unknown after a timeout', async () => {
@@ -469,6 +483,27 @@ describe('Payment UI, Live Preview, A11y, Focus Management & History Modal', () 
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(row).toHaveFocus();
       expect(document.body.style.overflow).toBe('');
+    });
+
+    it.each([
+      [
+        'Your payment timed out before we got a response. You can retry safely with the same transaction ID.',
+        'Your payment timed out before we got a response.',
+      ],
+      [
+        'We could not reach the payment service. Check your internet connection and try again.',
+        'We could not reach the payment service.',
+      ],
+    ])('hides retry advice saved by an earlier version: %s', (saved, shown) => {
+      usePaymentStore.setState({
+        transactions: [{ ...transaction, lastErrorReason: saved }],
+      });
+      render(<App />);
+      fireEvent.click(screen.getByRole('button', { name: /view transaction/i }));
+
+      const dialog = screen.getByRole('dialog');
+      expect(dialog).toHaveTextContent(shown);
+      expect(dialog).not.toHaveTextContent(/retry safely|try again/i);
     });
 
     it('shows a payment saved by another tab without a reload', () => {

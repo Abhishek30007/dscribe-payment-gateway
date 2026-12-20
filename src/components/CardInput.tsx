@@ -1,5 +1,5 @@
 import { CreditCard, Lock, ShieldCheck } from 'lucide-react';
-import type { FormEvent } from 'react';
+import { type FormEvent, useLayoutEffect, useRef } from 'react';
 import type {
   CardNetwork,
   CurrencyCode,
@@ -9,7 +9,9 @@ import type {
 } from '../types/payment';
 import {
   formatMinorUnits,
+  getCaretAfterDigits,
   parseAmountToMinorUnits,
+  stripNonDigits,
 } from '../utils/cardValidation';
 
 interface CardInputProps {
@@ -55,6 +57,36 @@ export function CardInput({
   onFieldBlur,
   onSubmit,
 }: CardInputProps) {
+  const pendingCaretRef = useRef<{
+    input: HTMLInputElement;
+    digitsBeforeCaret: number;
+  } | null>(null);
+
+  useLayoutEffect(() => {
+    const pending = pendingCaretRef.current;
+    if (!pending) {
+      return;
+    }
+    pendingCaretRef.current = null;
+    const caret = getCaretAfterDigits(
+      pending.input.value,
+      pending.digitsBeforeCaret,
+    );
+    pending.input.setSelectionRange(caret, caret);
+  });
+
+  const handleFormattedChange = (
+    field: 'cardNumber' | 'expiry',
+    input: HTMLInputElement,
+  ): void => {
+    const caret = input.selectionStart ?? input.value.length;
+    pendingCaretRef.current = {
+      input,
+      digitsBeforeCaret: stripNonDigits(input.value.slice(0, caret)).length,
+    };
+    onFieldChange(field, input.value);
+  };
+
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     void onSubmit();
@@ -205,7 +237,7 @@ export function CardInput({
               ? 'card-number-error card-number-hint'
               : 'card-number-hint'
           }
-          onChange={(e) => onFieldChange('cardNumber', e.target.value)}
+          onChange={(e) => handleFormattedChange('cardNumber', e.target)}
           onBlur={() => onFieldBlur('cardNumber')}
           className={`${inputClassName(Boolean(errors.cardNumber))} font-mono`}
         />
@@ -244,7 +276,7 @@ export function CardInput({
             disabled={isProcessing}
             aria-invalid={Boolean(errors.expiry)}
             aria-describedby={errors.expiry ? 'card-expiry-error' : undefined}
-            onChange={(e) => onFieldChange('expiry', e.target.value)}
+            onChange={(e) => handleFormattedChange('expiry', e.target)}
             onBlur={() => onFieldBlur('expiry')}
             className={`${inputClassName(Boolean(errors.expiry))} font-mono`}
           />

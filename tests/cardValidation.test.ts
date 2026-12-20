@@ -4,6 +4,7 @@ import {
   formatCardNumber,
   formatExpiryInput,
   formatMinorUnits,
+  getCaretAfterDigits,
   isValidLuhn,
   maskCardNumber,
   parseAmountToMinorUnits,
@@ -75,6 +76,12 @@ describe('SLICE-1: Card formatting, BIN detection & validation (BR-1, BR-2)', ()
       expect(validateCardNumber('3782 822463 1000')).toMatch(/15 digits/i);
       expect(validateCardNumber('')).toMatch(/required/i);
     });
+
+    it('rejects other card networks, but not a prefix that could still be Mastercard', () => {
+      expect(validateCardNumber('6011 1111 1111 1117')).toMatch(/only accept/i);
+      expect(validateCardNumber('3530 1113 3330 0000')).toMatch(/only accept/i);
+      expect(validateCardNumber('222')).toMatch(/full card number/i);
+    });
   });
 
   describe('formatExpiryInput & validateExpiry', () => {
@@ -86,14 +93,22 @@ describe('SLICE-1: Card formatting, BIN detection & validation (BR-1, BR-2)', ()
       expect(formatExpiryInput('092')).toBe('09/2');
     });
 
+    it('finds the cursor position after a number of digits', () => {
+      expect(getCaretAfterDigits('4242 4242', 0)).toBe(0);
+      expect(getCaretAfterDigits('4242 4242', 4)).toBe(4);
+      expect(getCaretAfterDigits('4242 4242', 5)).toBe(6);
+      expect(getCaretAfterDigits('08/29', 9)).toBe(5);
+    });
+
     it('rejects months < 01 or > 12', () => {
       expect(validateExpiry('00/28', dec2026)).toMatch(/month/i);
       expect(validateExpiry('13/28', dec2026)).toMatch(/month/i);
     });
 
-    it('rejects past dates and <= current month edge case', () => {
-      expect(validateExpiry('11/26', dec2026)).toMatch(/expired|future/i);
-      expect(validateExpiry('12/26', dec2026)).toMatch(/expired|future/i);
+    it('rejects past months and accepts a card through its expiry month', () => {
+      expect(validateExpiry('11/26', dec2026)).toMatch(/expired/i);
+      expect(validateExpiry('12/25', dec2026)).toMatch(/expired/i);
+      expect(validateExpiry('12/26', dec2026)).toBeUndefined();
       expect(validateExpiry('01/27', dec2026)).toBeUndefined();
       expect(validateExpiry('12/30', dec2026)).toBeUndefined();
     });
@@ -128,6 +143,21 @@ describe('SLICE-1: Card formatting, BIN detection & validation (BR-1, BR-2)', ()
       expect(validateAmount('')).toMatch(/required/i);
     });
 
+    it('accepts grouped thousands and a trailing decimal point', () => {
+      expect(parseAmountToMinorUnits('1,499')).toBe(149900);
+      expect(parseAmountToMinorUnits('1,00,000.5')).toBe(10000050);
+      expect(parseAmountToMinorUnits('1499.')).toBe(149900);
+      expect(validateAmount('1,499')).toBeUndefined();
+      expect(validateAmount('1499.')).toBeUndefined();
+    });
+
+    it('rejects misplaced commas and more than 2 decimals', () => {
+      expect(parseAmountToMinorUnits('1,50')).toBeNull();
+      expect(validateAmount('1,50')).toMatch(/valid numeric/i);
+      expect(validateAmount('1,,499')).toMatch(/valid numeric/i);
+      expect(validateAmount('1,499.999')).toMatch(/2 decimal/i);
+    });
+
     it('formats minor units cleanly for INR, USD, and EUR', () => {
       expect(formatMinorUnits(149950, 'INR')).toContain('1,499.50');
       expect(formatMinorUnits(2500, 'USD')).toBe('$25.00');
@@ -142,6 +172,13 @@ describe('SLICE-1: Card formatting, BIN detection & validation (BR-1, BR-2)', ()
       expect(validateCardholderName('12345')).toMatch(/valid name/i);
       expect(validateCardholderName('   ')).toMatch(/required/i);
     });
+
+    it.each(['José', 'अभिषेक', 'O’Brien', "O'Brien", 'Anne-Marie'])(
+      'accepts the name %s',
+      (name) => {
+        expect(validateCardholderName(name)).toBeUndefined();
+      },
+    );
 
     it('validates complete payment form cleanly', () => {
       const refDate = new Date(2026, 11, 18);

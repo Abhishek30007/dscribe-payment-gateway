@@ -158,7 +158,7 @@ export function validateCardholderName(name: string): string | undefined {
   if (trimmed.length < 2) {
     return 'Cardholder name must be at least 2 characters.';
   }
-  if (!/^[A-Za-z][A-Za-z\s'.-]*$/.test(trimmed)) {
+  if (!/^\p{L}[\p{L}\p{M}\s'’.-]*$/u.test(trimmed)) {
     return 'Enter a valid name using letters, spaces, hyphens, or apostrophes.';
   }
   return undefined;
@@ -183,8 +183,11 @@ export function validateCardNumber(value: string): string | undefined {
   if (network === 'mastercard' && digits.length !== 16) {
     return 'Mastercard numbers must be 16 digits.';
   }
-  if (network === 'unknown' && (digits.length < 13 || digits.length > 16)) {
-    return 'Card number must be between 13 and 16 digits.';
+  if (network === 'unknown') {
+    // Some Mastercard ranges need four digits before the network is certain.
+    return digits.length < 4
+      ? 'Enter your full card number.'
+      : 'We only accept Visa, Mastercard and American Express cards.';
   }
 
   if (!isValidLuhn(digits)) {
@@ -206,7 +209,22 @@ export function formatExpiryInput(rawInput: string): string {
 }
 
 /**
- * Validates MM/YY expiry string, rejecting invalid months and dates <= current month.
+ * Finds the cursor position just after the given number of digits in a formatted value.
+ */
+export function getCaretAfterDigits(formatted: string, digitCount: number): number {
+  let position = 0;
+  let digitsSeen = 0;
+  while (digitsSeen < digitCount && position < formatted.length) {
+    if (/\d/.test(formatted.charAt(position))) {
+      digitsSeen += 1;
+    }
+    position += 1;
+  }
+  return position;
+}
+
+/**
+ * Validates MM/YY expiry string, rejecting invalid months and past months.
  */
 export function validateExpiry(
   value: string,
@@ -241,9 +259,9 @@ export function validateExpiry(
 
   if (
     expiryYear < currentYear ||
-    (expiryYear === currentYear && month <= currentMonth)
+    (expiryYear === currentYear && month < currentMonth)
   ) {
-    return 'Card is expired or expires this month. Enter a future date.';
+    return 'This card has expired. Use a card that is still valid.';
   }
 
   return undefined;
@@ -271,17 +289,22 @@ export function validateCvv(
   return undefined;
 }
 
+// Commas must group thousands (1,499 or 1,00,000), so "1,50" is not read as 150.
+const AMOUNT_PATTERN = /^(?:\d+|\d{1,3}(?:,\d{2,3})*,\d{3})(?:\.(\d*))?$/;
+
 /**
  * Parses a decimal currency string into exact integer minor units (paise/cents).
  * Returns null if invalid or <= 0.
  */
 export function parseAmountToMinorUnits(rawAmount: string): number | null {
   const trimmed = rawAmount.trim();
-  if (!trimmed || !/^\d+(?:\.\d{1,2})?$/.test(trimmed)) {
+  const match = AMOUNT_PATTERN.exec(trimmed);
+  const fracPart = match?.[1] ?? '';
+  if (!match || fracPart.length > 2) {
     return null;
   }
 
-  const [wholePart = '0', fracPart = ''] = trimmed.split('.');
+  const [wholePart = '0'] = trimmed.replaceAll(',', '').split('.');
   const whole = Number.parseInt(wholePart, 10);
   const frac = Number.parseInt(fracPart.padEnd(2, '0'), 10);
   const minorUnits = whole * 100 + frac;
@@ -306,12 +329,12 @@ export function validateAmount(rawAmount: string): string | undefined {
     return 'Amount must be greater than 0.';
   }
 
-  if (!/^\d+(?:\.\d+)?$/.test(trimmed)) {
+  const match = AMOUNT_PATTERN.exec(trimmed);
+  if (!match) {
     return 'Enter a valid numeric amount.';
   }
 
-  const [, fractional] = trimmed.split('.');
-  if (fractional !== undefined && fractional.length > 2) {
+  if ((match[1] ?? '').length > 2) {
     return 'Amount can have at most 2 decimal places.';
   }
 

@@ -43,6 +43,8 @@ describe('SLICE-3: Payment UI, Live Preview, A11y, Focus Management & History Mo
 
     // Trigger invalid card number error and check aria-invalid + aria-describedby
     await user.type(numberInput, '4242424242424243');
+    expect(numberInput).toHaveAttribute('aria-invalid', 'false');
+    await user.tab();
     expect(numberInput).toHaveAttribute('aria-invalid', 'true');
     const describedById = numberInput.getAttribute('aria-describedby');
     expect(describedById).toBeTruthy();
@@ -68,6 +70,51 @@ describe('SLICE-3: Payment UI, Live Preview, A11y, Focus Management & History Mo
     expect(preview).toHaveTextContent('08/29');
     expect(preview).toHaveTextContent('4242');
     expect(preview).toHaveTextContent(/visa/i);
+  });
+
+  it('shows an error after the first blur, then updates it live', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const amountInput = screen.getByLabelText(/amount/i);
+
+    await user.type(amountInput, '0');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    await user.tab();
+    expect(screen.getByRole('alert')).toHaveTextContent(/greater than 0/i);
+
+    await user.type(amountInput, '.555');
+    expect(screen.getByRole('alert')).toHaveTextContent(/2 decimal/i);
+
+    await user.type(amountInput, '{Backspace}');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('keeps the cursor in place when editing the middle of the card number or expiry', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const numberInput = screen.getByLabelText<HTMLInputElement>(/card number/i);
+    const expiryInput = screen.getByLabelText<HTMLInputElement>(/expiry/i);
+
+    await user.type(numberInput, '4242424242424242');
+    await user.type(numberInput, '{Backspace}', {
+      initialSelectionStart: 7,
+      initialSelectionEnd: 7,
+    });
+    expect(numberInput).toHaveValue('4242 4424 2424 242');
+    expect(numberInput.selectionStart).toBe(6);
+
+    await user.keyboard('2');
+    expect(numberInput).toHaveValue('4242 4242 4242 4242');
+    expect(numberInput.selectionStart).toBe(7);
+
+    await user.type(expiryInput, '0829');
+    await user.type(expiryInput, '{Backspace}', {
+      initialSelectionStart: 2,
+      initialSelectionEnd: 2,
+    });
+    expect(expiryInput).toHaveValue('02/9');
+    expect(expiryInput.selectionStart).toBe(1);
   });
 
   it('transitions programmatic focus to result heading after Processing -> Success and opens transaction modal', async () => {

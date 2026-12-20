@@ -137,8 +137,6 @@ export function usePaymentFlow(options?: UsePaymentFlowOptions) {
           [field]: nextValue,
         };
       });
-
-      setTouched((prev) => ({ ...prev, [field]: true }));
     },
     [],
   );

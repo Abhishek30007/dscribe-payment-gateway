@@ -1,90 +1,89 @@
-# DScribe Pay — Resilient React.js Payment Gateway UI
+# DScribe Pay
 
-A production-grade, accessible React + TypeScript payment checkout and transaction gateway UI built for the **DScribe (Unriddle) React.js Intern Assignment**.
+- **Live site:** https://dscribe-payment-gateway-eta.vercel.app
+- **Repository:** https://github.com/Abhishek30007/dscribe-payment-gateway
 
-## Key Features & Business Rules (`BR-1` – `BR-7`)
+A payment checkout page built with React and TypeScript for the DScribe (Unriddle) React.js intern assignment. The payment gateway is simulated, so no real card is charged.
 
-- **Real-Time Validation & Exact Minor-Unit Math (`BR-1`)**: Live `onChange` / `onBlur` validation across Cardholder Name, Card Number, Expiry (`MM/YY`), CVV, and Amount + Currency (`INR`, `USD`, `EUR`). Payment amounts are parsed directly into exact integer minor units (`paise` / `cents`) without binary floating-point rounding drift. Submit remains disabled until all fields are valid and while `Processing`.
-- **Card Formatting, BIN Detection & CVV/Expiry Rules (`BR-2`)**:
-  - Auto-formats Visa/Mastercard (`4-4-4-4`) and Amex (`4-6-5`).
-  - Runs Luhn modulus-10 checksum validation.
-  - Detects **Visa** (`4*`), **Mastercard** (`51–55`, `2221–2720`), and **Amex** (`34`, `37`).
-  - Rejects invalid expiry months (`<01` / `>12`) and dates `<= current month`.
-  - Requires 4-digit CVV for Amex and 3-digit CVV otherwise.
-- **Interactive Live Card Preview (`BR-3`)**: Updates live with masked card digits (plus an accessible **Reveal / Mask** toggle), cardholder name, `MM/YY`, amount badge, and network theme/badge.
-- **Payment Lifecycle & 6s `AbortController` Timeout (`BR-4`)**:
-  - `src/services/mockGateway.ts` simulates ~60% Success (`~2s`), ~25% Failed with issuer decline reason (`~2s`), and ~15% Slow delay (`8000ms`) respecting `AbortSignal`.
-  - `usePaymentFlow` enforces a strict **`6000ms` timeout** via `AbortController`, translating `AbortError` into a friendly `Timeout` state with zero raw error stacks exposed.
-- **Idempotent Retries & Persistent History (`BR-5`)**:
-  - Generates `transactionId = crypto.randomUUID()` once before Attempt 1 and reuses the exact same ID across retries (`Attempt 1 of 3` through `Attempt 3 of 3`).
-  - Disables retry after Attempt 3 fails or times out.
-  - Upserts transactions by `transactionId` in `localStorage` (zero duplicate rows across retries) with a clickable Transaction Detail modal.
-- **Accessibility & Responsive Design (`BR-6`)**:
-  - Visible `<label>` on every field, `aria-describedby` + `aria-invalid` error wiring, `aria-live` status announcements, and programmatic focus transition to the outcome heading after `Processing -> Success / Failed / Timeout`.
-  - Verified at `375px` mobile and `1280px` desktop with zero horizontal overflow and zero `@axe-core/playwright` violations.
+## What it does
 
-## Folder Structure
+- Checks the card number, name, expiry, CVV and amount, and shows a live card preview.
+- Accepts Visa, Mastercard and American Express, in INR, USD or EUR.
+- Simulates a gateway: about 60% of payments succeed, 25% are declined, and 15% are too slow and time out after 6 seconds.
+- Shows separate screens for a decline, a timeout and a connection problem.
+- Lets you retry a failed payment. One payment can have 3 attempts in total, all with the same transaction ID.
+- Saves the transaction history in the browser, with one row per payment.
 
-```text
-src/
-├── types/payment.ts              # Strict TypeScript interfaces (zero `any`)
-├── utils/
-│   ├── cardValidation.ts         # BIN detection, spacing, Luhn, expiry, CVV, minor-unit math
-│   └── storage.ts                # Safe JSON localStorage read/write/upsert
-├── services/
-│   └── mockGateway.ts            # 60% Success / 25% Fail / 15% 8s delay + AbortSignal
-├── store/
-│   └── usePaymentStore.ts        # Zustand lifecycle & history store
-├── hooks/
-│   └── usePaymentFlow.ts         # Form state, live validation, 6s AbortController, retries
-├── components/
-│   ├── CardPreview.tsx           # Interactive live card visual preview
-│   ├── CardInput.tsx             # Accessible form controls
-│   ├── StatusScreen.tsx          # Lifecycle status alerts, focus management & retry UI
-│   └── TransactionHistory.tsx    # Persistent localStorage list & detail modal
-└── App.tsx                       # Root checkout layout
-```
+## Setup
 
-## Why Zustand?
-
-Zustand was chosen over Redux Toolkit for global payment lifecycle and transaction history state because:
-1. **Minimal boilerplate with strict TypeScript**: Typed selectors (`usePaymentStore((s) => s.status)`) prevent unnecessary re-renders when unrelated form inputs change.
-2. **Clean separation of concerns**: Form text/touched state stays local inside `usePaymentFlow`, while durable lifecycle state (`Idle | Processing | Success | Failed | Timeout`, `activeTransactionId`, `attemptCount`, and `localStorage`-backed `transactions`) lives cleanly in Zustand.
-3. **Predictable testability**: Unit and component tests can reset store state synchronously between test cases without wrapping renders in custom Context providers.
-
-## Setup & Verification Commands
+You need Node 22 or later.
 
 ```bash
-# Install dependencies
-npm install
-
-# Run local dev server
+npm ci
 npm run dev
+```
 
-# Typecheck (strict TypeScript, zero `any`)
-npm run typecheck
+## Commands
 
-# Run Vitest + React Testing Library suite
-npm test
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Starts the development server |
+| `npm run typecheck` | Checks the TypeScript types |
+| `npm test` | Runs the unit and component tests |
+| `npm run build` | Builds the site into `dist/` |
+| `npm run test:e2e` | Runs the browser tests at 375px and 1280px, with accessibility checks |
 
-# Production build
+The browser tests need Chromium and run against the built site. Install Chromium once, and run the build before the tests:
+
+```bash
+npx playwright install chromium
 npm run build
-
-# Run Playwright responsive (375px & 1280px) + axe accessibility audit
 npm run test:e2e
 ```
 
+## Folder structure
+
+```text
+src/
+├── App.tsx            Page layout
+├── components/        Card preview, payment form, status screen, transaction history
+├── hooks/             usePaymentFlow: form state, submit, timeout and retry
+├── services/          mockGateway: the simulated gateway
+├── store/             usePaymentStore: payment status and history (Zustand)
+├── types/             Shared TypeScript types
+└── utils/             Validation, formatting and localStorage
+tests/                 Unit and component tests (Vitest)
+e2e/                   Browser tests (Playwright)
+docs/                  Architecture
+prompts/               Notes on the AI sessions
+```
+
+See [docs/02-ARCHITECTURE-AND-LLD.md](docs/02-ARCHITECTURE-AND-LLD.md) for how the parts work together.
+
+## Why Zustand
+
+The payment status and the history are used by several parts of the page. Zustand keeps them in one small store with typed actions, and needs no provider or reducer setup. Tests can read and reset the store directly. Text typed into the form is only needed by the form, so it stays in React state inside `usePaymentFlow`.
+
 ## Assumptions
 
-- **Expiry Current-Month Boundary**: Expiry validation rejects dates `<= current month` (e.g., if today is December 2026, `12/26` is rejected and `01/27` is accepted).
-- **Card Length Bounds**: Visa supports 13 or 16 digits, Mastercard supports 16 digits, Amex supports 15 digits (`4-6-5` spacing), and unknown BINs require 13–16 digits + Luhn validity.
-- **Browser Crypto**: Uses native `crypto.randomUUID()` available in modern browsers and Node 23+.
+- A card is valid through the last day of its expiry month. In December 2026, `12/26` is accepted and `11/26` is rejected.
+- American Express numbers have 15 digits, shown in groups of 4-6-5 as printed on the card. Their CVV has 4 digits. Visa and Mastercard use groups of 4 and a 3-digit CVV.
+- Other card networks are rejected.
+- Amounts can have up to 2 decimal places. Commas may only separate thousands, so `1,499` and `1,00,000` are accepted and `1,50` is not.
+- After a timeout the outcome is unknown. Reusing the transaction ID is what would let a real gateway recognise a retry as the same payment.
 
-## My AI Usage
+## What is incomplete
 
-- **Tools Used**: Antigravity coding assistant for scaffolding, strict Red -> Green -> Refactor test-driven implementation, accessibility verification, and documentation.
-- **Workflow**:
-  1. Decomposed requirements into numbered business rules (`BR-1`–`BR-7`) and four vertical slices (`SLICE-1`–`SLICE-4`).
-  2. Authored failing Vitest / React Testing Library tests before writing each implementation slice, verifying Red -> Green -> Refactor commits with `Co-authored-by` trailers.
-  3. Audited live production builds in headless Chromium via Playwright and `@axe-core/playwright` at both `375px` and `1280px`, fixing WCAG 2.5.3 (`label-content-name-mismatch`) and transient button color-contrast findings caught by axe.
-- **Reflection**: Enforcing fake-timer unit tests alongside real browser `@axe-core/playwright` runs caught two subtle issues early: a stale closure during synchronous multi-field updates in `usePaymentFlow` and a 150ms CSS color transition dip on the submit button. Full prompt/session notes are archived in `prompts/SESSION-TRANSCRIPT.md`.
+- There is no real gateway or server. Every result is simulated in the browser.
+- History stays in one browser and keeps the latest 50 payments.
+- If the page is refreshed during a payment, that payment is marked as Timeout and cannot be retried.
+- Opening the site in a second tab during a payment also marks that payment as Timeout until the first tab finishes.
+
+## AI use
+
+I used AI coding tools for most of the code, tests and documentation.
+
+- **First version:** Antigravity planned the work, then wrote the app, the tests and the first documentation.
+- **Second round:** Claude Code (Claude Opus 5.5) worked through a list of fixes I gave it, one commit per section. They covered double payments, network errors and timeouts, transaction history, validation, focus and mobile layout, code cleanup, wording and these docs. It also ran the tests and deployed the site.
+
+A summary of both rounds is in [prompts/AI-SESSION-NOTES.md](prompts/AI-SESSION-NOTES.md).

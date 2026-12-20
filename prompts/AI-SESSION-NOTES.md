@@ -1,15 +1,16 @@
-# AI Session Transcript & Implementation Log
+# AI Session Notes
 
 - **Project**: DScribe (Unriddle) React.js Payment Gateway UI
-- **Workflow**: Strict Test-Driven Development (Red -> Green -> Refactor) across `SLICE-1` to `SLICE-4`.
+- **What this is**: A summary of the AI sessions, not a full transcript.
+- **Labels**: `BR-n` and `SLICE-n` come from the original planning notes, which have since been removed.
 - **Note**: Credentials, personal tokens, and machine-specific paths have been omitted/redacted.
 
 ---
 
-## Session Summary
+## First version (Antigravity)
 
 ### Phase 1 — Requirements & Architecture Decomposition
-- Reviewed assignment requirements (`BR-1` through `BR-7`) and architecture plan (`docs/01-REQUIREMENTS-AND-ASSUMPTIONS.md`, `docs/02-ARCHITECTURE-AND-LLD.md`).
+- Reviewed assignment requirements (`BR-1` through `BR-7`) and architecture plan (`docs/02-ARCHITECTURE-AND-LLD.md`).
 - Selected Vite + React 19 + TypeScript (`strict: true`, `noImplicitAny: true`, `noUncheckedIndexedAccess: true`, zero `any`) + Tailwind CSS v4 + Zustand + Vitest + React Testing Library + Playwright + `@axe-core/playwright`.
 
 ### Phase 2 — SLICE-1: Types & Card Validation (`BR-1`, `BR-2`)
@@ -34,3 +35,16 @@
   1. `label-content-name-mismatch` (WCAG 2.5.3) on the `CardPreview` Reveal/Mask button and `TransactionHistory` row button where `aria-label` omitted visible text inside the button. Fixed by aligning `aria-label` with visible text (`Reveal card digits` / `Mask card digits`) and using `<span className="sr-only">` inside the history button.
   2. Transient `color-contrast` (WCAG 1.4.3) on the submit button caused by CSS `transition` blending disabled/enabled colors mid-frame. Fixed by removing the color transition on the submit button.
 - Re-ran Playwright + axe across both `375px` mobile and `1280px` desktop: 0 violations, 0 horizontal overflow, full end-to-end payment + reload persistence verified.
+
+---
+
+## Second round (Claude Code, Claude Opus 5.5)
+
+The work was a written list of sections, done in order with one commit each. Typecheck and tests ran after every section. Some rules from the first version changed here, such as accepting cards in their expiry month.
+
+- **Double payments**: The form is hidden after a result, and submit works only while Idle.
+- **Network errors and timeouts**: A connection problem has its own heading and message. Only our own 6-second timer counts as a timeout. Retry is refused after Success.
+- **Transaction history**: Rows show the full transaction ID. Payments interrupted by a refresh become Timeout. Clearing asks for confirmation.
+- **Validation**: Changed the rules for expiry, names, card networks and amounts. Errors appear after the first blur, and the cursor stays in place while editing.
+- **Focus and mobile**: Focus moves to the Processing and result headings, then to Amount for a new payment. The details dialog traps focus and scrolls on short screens.
+- **Cleanup, wording and docs**: Renamed types, removed repeated code, simplified the text on the page and rewrote the README.

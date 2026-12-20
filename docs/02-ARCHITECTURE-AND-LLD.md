@@ -1,31 +1,49 @@
-# DScribe React.js Payment Gateway UI — Architecture & Small-AI Vertical Slices
+# Architecture
 
-## 1. Module Architecture (`src/`)
+## Modules
 
 ```text
 src/
-├── types/payment.ts            # Strict TS interfaces (PaymentPayload, Transaction, PaymentStatus, CardType)
-├── utils/
-│   ├── cardValidation.ts       # Network detection, auto-formatting, Luhn, expiry, CVV, amount validators
-│   └── storage.ts              # Safe JSON localStorage read/write for transaction history
-├── services/mockGateway.ts     # Pure gateway simulation (60% Success / 25% Fail / 15% 8s delay + AbortSignal)
-├── store/usePaymentStore.ts    # Zustand lifecycle store (Idle/Processing/Success/Failed/Timeout, retries, history)
-├── hooks/usePaymentFlow.ts     # Form state, real-time touched validation, 6s AbortController orchestration
-└── components/
-    ├── CardPreview.tsx         # Live credit-card visual layout
-    ├── CardInput.tsx           # Accessible form controls (visible labels + aria-describedby)
-    ├── StatusScreen.tsx        # Distinct Result / Processing UI + focus management + Retry (max 3)
-    └── TransactionHistory.tsx  # Persistent localStorage list + clickable transaction detail drawer/modal
+├── App.tsx                          Page layout. Shows the form only while Idle or Processing
+├── components/
+│   ├── CardPreview.tsx              Live card preview with a reveal/mask button
+│   ├── CardInput.tsx                Payment form. Keeps the cursor in place while formatting
+│   ├── StatusScreen.tsx             Processing and result panels. Moves focus to their headings
+│   └── TransactionHistory.tsx       History list and details dialog
+├── hooks/usePaymentFlow.ts          Form state, validation, submit, 6-second timeout, retry
+├── services/mockGateway.ts          Simulated gateway: 60% success, 25% declined, 15% slow (8s)
+├── store/usePaymentStore.ts         Zustand store: payment status, attempts and history
+├── types/payment.ts                 PaymentStatus, CardType, Transaction and other shared types
+└── utils/
+    ├── cardValidation.ts            Card type detection, formatting and field validation
+    ├── formatTimestamp.ts           Date display for history
+    └── storage.ts                   Reads and writes history in localStorage
 ```
 
----
+## Payment status
 
-## 2. Small-AI Vertical Slices (Autonomous Build Plan)
+| From | To | When |
+| --- | --- | --- |
+| Idle | Processing | A valid form is submitted |
+| Processing | Success | The gateway approves the payment |
+| Processing | Failed | The gateway declines the payment, or the call is rejected |
+| Processing | Timeout | Our 6-second timer fires |
+| Failed or Timeout | Processing | The user retries and fewer than 3 attempts were made |
+| Success, Failed or Timeout | Idle | The user starts a new payment |
 
-| Slice | Scope & Commit Boundary | Verification Criteria | Owner |
-|---|---|---|---|
-| **SLICE-1** | Scaffold React + Vite + Tailwind + TypeScript (strict, no `any`), `src/types/payment.ts`, `src/utils/cardValidation.ts` | Unit tests for Visa/MC/Amex detection, spacing, Luhn, expiry past-date checks, CVV 3/4, INR/USD amount (`BR-1`, `BR-2`) | **Agent AI** |
-| **SLICE-2** | `services/mockGateway.ts` + `store/usePaymentStore.ts` + `hooks/usePaymentFlow.ts` (`6s` AbortController + idempotent `crypto.randomUUID()` + max `3` retries + `localStorage`) | Fake-timer Vitest tests proving `6s` abort on `8s` timeout, max `3` retries reusing same ID, zero duplicate history rows (`BR-4`, `BR-5`) | **Agent AI** |
-| **SLICE-3** | `CardPreview.tsx`, `CardInput.tsx`, `StatusScreen.tsx`, `TransactionHistory.tsx`, `App.tsx` wired with `aria-describedby`, `aria-live`, focus transition management (`BR-3`, `BR-6`) | React Testing Library interaction tests + responsive polish (`375px` & `1280px`) | **Agent AI** |
-| **SLICE-4** | Playwright E2E + `@axe-core/playwright` audit at `375px` & `1280px` + polished `README.md` (setup, Zustand justification, assumptions) | `npm run typecheck && npm test && npm run build` + Playwright E2E all green, zero axe violations (`BR-7`) | **Agent AI** |
-| **SLICE-5** | **Human Final Gates**: Create/push public GitHub repo (`Abhishek30007`), connect/verify Vercel deploy URL, review live UI, submit GitHub + Live URL to `https://zfrmz.in/iNEQM5CwE5H6QRtY3fNV` before `Dec 20 11:59 PM IST` | Live Vercel URL + GitHub repo submitted before deadline | **Your AI (Abhishek)** |
+A decline and a connection problem both have the status Failed. The store's `failureKind` (`declined` or `network`) tells them apart, so each gets its own heading.
+
+## How one payment runs
+
+1. `handleSubmit` runs only while Idle. It validates the form, creates the transaction ID and builds the payload.
+2. The store saves a Processing row and keeps the payload for retries.
+3. `executeAttempt` calls the gateway with an `AbortSignal` and starts the 6-second timer.
+4. The result updates the store and the same history row. Results from an attempt cancelled by a reset or unmount are ignored.
+5. `handleRetry` sends the saved payload again, so the transaction ID does not change.
+
+## Saved history
+
+- Rows are stored in localStorage by transaction ID, so a retry updates its row and does not add one.
+- Only the last 4 card digits are saved. The full number and the CVV are never stored.
+- When the page loads, a row still marked Processing becomes Timeout, because its request was lost in the refresh.
+- If the browser blocks storage, the page still works but history is not kept.

@@ -38,23 +38,25 @@ function isValidTransaction(value: unknown): value is Transaction {
   );
 }
 
-export function loadTransactions(): Transaction[] {
+/** Returns null when the browser blocks storage, so callers can tell that from empty history. */
+function readStoredTransactions(): Transaction[] | null {
+  let raw: string | null;
   try {
-    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
-      return [];
-    }
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      return [];
-    }
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-    return parsed.filter(isValidTransaction);
+    raw = window.localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(raw ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter(isValidTransaction) : [];
   } catch {
     return [];
   }
+}
+
+export function loadTransactions(): Transaction[] {
+  return readStoredTransactions() ?? [];
 }
 
 function saveTransactions(records: Transaction[]): void {
@@ -90,12 +92,14 @@ export function loadAndRecoverTransactions(): Transaction[] {
 
 /**
  * Upserts a transaction by its id so retries update the same row instead of duplicating.
+ * Starts from the saved list, which can hold rows from other tabs. The in-memory list is
+ * used only when storage is blocked.
  */
 export function upsertTransaction(
   record: Transaction,
-  existingList?: Transaction[],
+  inMemoryList: Transaction[] = [],
 ): Transaction[] {
-  const current = existingList ?? loadTransactions();
+  const current = readStoredTransactions() ?? inMemoryList;
   const existingIndex = current.findIndex((item) => item.id === record.id);
 
   let next: Transaction[];
@@ -107,6 +111,20 @@ export function upsertTransaction(
 
   saveTransactions(next);
   return next;
+}
+
+/**
+ * Calls onChange when another tab changes the saved history. Returns an unsubscribe function.
+ */
+export function subscribeToOtherTabs(onChange: () => void): () => void {
+  const handleStorage = (event: StorageEvent): void => {
+    // The key is null when another tab clears all of localStorage.
+    if (event.key === STORAGE_KEY || event.key === null) {
+      onChange();
+    }
+  };
+  window.addEventListener('storage', handleStorage);
+  return () => window.removeEventListener('storage', handleStorage);
 }
 
 export function clearTransactions(): void {

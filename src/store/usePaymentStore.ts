@@ -9,6 +9,7 @@ import type {
 import {
   clearTransactions,
   loadAndRecoverTransactions,
+  loadTransactions,
   upsertTransaction,
 } from '../utils/storage';
 
@@ -36,6 +37,7 @@ interface PaymentStoreState {
   markTimeout: (transactionId: string, reason: string) => void;
   resetFlow: () => void;
   selectTransaction: (transactionId: string | null) => void;
+  syncTransactions: () => void;
   clearHistory: () => void;
 }
 
@@ -199,6 +201,10 @@ export const usePaymentStore = create<PaymentStoreState>((set, get) => ({
 
   selectTransaction: (transactionId) => {
     set({ selectedTransactionId: transactionId });
+  },
+
+  syncTransactions: () => {
+    set({ transactions: loadTransactions() });
   },
 
   clearHistory: () => {

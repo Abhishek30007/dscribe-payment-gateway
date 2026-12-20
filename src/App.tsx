@@ -1,5 +1,5 @@
 import { Shield } from 'lucide-react';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { CardInput } from './components/CardInput';
 import { CardPreview } from './components/CardPreview';
@@ -7,6 +7,7 @@ import { StatusScreen } from './components/StatusScreen';
 import { TransactionHistory } from './components/TransactionHistory';
 import { type PaymentGatewayFn, usePaymentFlow } from './hooks/usePaymentFlow';
 import { usePaymentStore } from './store/usePaymentStore';
+import { subscribeToOtherTabs } from './utils/storage';
 
 interface AppProps {
   gateway?: PaymentGatewayFn;
@@ -15,8 +16,11 @@ interface AppProps {
 export function App({ gateway }: AppProps) {
   const flow = usePaymentFlow(gateway ? { gateway } : undefined);
   const clearHistory = usePaymentStore((s) => s.clearHistory);
+  const syncTransactions = usePaymentStore((s) => s.syncTransactions);
   const amountInputRef = useRef<HTMLInputElement>(null);
   const isFormVisible = flow.status === 'Idle' || flow.isProcessing;
+
+  useEffect(() => subscribeToOtherTabs(syncTransactions), [syncTransactions]);
 
   const handleStartNewPayment = (clearInputs?: boolean): void => {
     // The form must be back in the page before its Amount field can take focus.

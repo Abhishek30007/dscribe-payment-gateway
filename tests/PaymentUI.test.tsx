@@ -10,6 +10,7 @@ import type {
   PaymentPayload,
   Transaction,
 } from '../src/types/payment';
+import { STORAGE_KEY } from '../src/utils/storage';
 
 describe('Payment UI, Live Preview, A11y, Focus Management & History Modal', () => {
   beforeEach(() => {
@@ -440,6 +441,21 @@ describe('Payment UI, Live Preview, A11y, Focus Management & History Modal', () 
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(row).toHaveFocus();
       expect(document.body.style.overflow).toBe('');
+    });
+
+    it('shows a payment saved by another tab without a reload', () => {
+      render(<App />);
+      const otherTabTransaction: Transaction = { ...transaction, id: 'tx-other-tab' };
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify([otherTabTransaction, transaction]),
+      );
+      act(() => {
+        window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEY }));
+      });
+
+      expect(screen.getByText('tx-other-tab')).toBeInTheDocument();
+      expect(screen.getByText(transaction.id)).toBeInTheDocument();
     });
 
     it('clears history only after confirmation', async () => {

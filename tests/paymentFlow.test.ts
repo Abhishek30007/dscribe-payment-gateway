@@ -144,8 +144,57 @@ describe('Mock Gateway, Store, Storage & 6s AbortController Flow', () => {
       });
 
       expect(loadTransactions()).toEqual([]);
-      expect(upsertTransaction(interrupted, [])).toEqual([interrupted]);
+      const earlier: Transaction = { ...interrupted, id: 'tx-earlier' };
+      expect(upsertTransaction(interrupted, [earlier])).toEqual([interrupted, earlier]);
       expect(() => clearTransactions()).not.toThrow();
+    });
+  });
+
+  describe('history shared between tabs', () => {
+    async function openTab() {
+      vi.resetModules();
+      const { usePaymentStore: store } = await import('../src/store/usePaymentStore');
+      return store;
+    }
+
+    it('keeps the payments made in both tabs, newest first', async () => {
+      const tabA = await openTab();
+      const tabB = await openTab();
+
+      tabA.getState().startPayment({ ...SAMPLE_PAYLOAD, transactionId: 'tx-a' });
+      tabB.getState().startPayment({ ...SAMPLE_PAYLOAD, transactionId: 'tx-b' });
+      tabA.getState().markSuccess('tx-a', 'DSB-A');
+      tabB.getState().markSuccess('tx-b', 'DSB-B');
+
+      const saved = loadTransactions();
+      expect(saved.map((tx) => [tx.id, tx.status])).toEqual([
+        ['tx-b', 'Success'],
+        ['tx-a', 'Success'],
+      ]);
+      expect(tabB.getState().transactions).toEqual(saved);
+    });
+
+    it('does not bring back history that another tab cleared', async () => {
+      const tabA = await openTab();
+      tabA.getState().startPayment({ ...SAMPLE_PAYLOAD, transactionId: 'tx-old' });
+      tabA.getState().markSuccess('tx-old', 'DSB-OLD');
+      const tabB = await openTab();
+      tabB.getState().clearHistory();
+
+      tabA.getState().startPayment({ ...SAMPLE_PAYLOAD, transactionId: 'tx-new' });
+      expect(loadTransactions().map((tx) => tx.id)).toEqual(['tx-new']);
+    });
+
+    it('still keeps the latest 50 payments', () => {
+      for (let i = 1; i <= 51; i += 1) {
+        usePaymentStore
+          .getState()
+          .startPayment({ ...SAMPLE_PAYLOAD, transactionId: `tx-${i}` });
+      }
+      const ids = loadTransactions().map((tx) => tx.id);
+      expect(ids).toHaveLength(50);
+      expect(ids[0]).toBe('tx-51');
+      expect(ids).not.toContain('tx-1');
     });
   });
 

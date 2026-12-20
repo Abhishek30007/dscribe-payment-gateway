@@ -1,4 +1,6 @@
 import { Shield } from 'lucide-react';
+import { useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { CardInput } from './components/CardInput';
 import { CardPreview } from './components/CardPreview';
 import { StatusScreen } from './components/StatusScreen';
@@ -17,7 +19,14 @@ interface AppProps {
 export function App({ gateway }: AppProps) {
   const flow = usePaymentFlow(gateway ? { gateway } : undefined);
   const clearHistory = usePaymentStore((s) => s.clearHistory);
+  const amountInputRef = useRef<HTMLInputElement>(null);
   const isFormVisible = flow.status === 'Idle' || flow.isProcessing;
+
+  const handleStartNewPayment = (clearInputs?: boolean): void => {
+    // The form must be back in the page before its Amount field can take focus.
+    flushSync(() => flow.handleReset(clearInputs));
+    amountInputRef.current?.focus();
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -58,7 +67,7 @@ export function App({ gateway }: AppProps) {
               failureKind={flow.failureKind}
               canRetry={flow.canRetry}
               onRetry={flow.handleRetry}
-              onReset={flow.handleReset}
+              onReset={handleStartNewPayment}
             />
 
             {isFormVisible && (
@@ -79,6 +88,7 @@ export function App({ gateway }: AppProps) {
                 </div>
 
                 <CardInput
+                  amountInputRef={amountInputRef}
                   values={flow.values}
                   errors={flow.errors}
                   cardNetwork={flow.cardNetwork}

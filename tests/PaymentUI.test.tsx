@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
@@ -262,6 +262,45 @@ describe('SLICE-3: Payment UI, Live Preview, A11y, Focus Management & History Mo
     });
   });
 
+  it('focuses the Processing heading on submit and retry, and the result heading after each outcome', async () => {
+    const user = userEvent.setup();
+    let respond: (response: GatewayResponse) => void = () => undefined;
+    const gateway = () =>
+      new Promise<GatewayResponse>((resolve) => {
+        respond = resolve;
+      });
+    render(<App gateway={gateway} />);
+
+    await user.type(screen.getByLabelText(/cardholder name/i), 'Abhishek Kumar');
+    await user.type(screen.getByLabelText(/card number/i), '4242424242424242');
+    await user.type(screen.getByLabelText(/expiry/i), '0829');
+    await user.type(screen.getByLabelText(/cvv/i), '123');
+    await user.type(screen.getByLabelText(/amount/i), '500');
+
+    await user.click(screen.getByRole('button', { name: /^pay/i }));
+    expect(screen.getByRole('heading', { name: /processing payment/i })).toHaveFocus();
+
+    await act(async () =>
+      respond({ ok: false, errorCode: 'DO_NOT_HONOR', reason: 'Declined.' }),
+    );
+    expect(screen.getByRole('heading', { name: /payment failed/i })).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: /retry payment/i }));
+    expect(screen.getByRole('heading', { name: /processing payment/i })).toHaveFocus();
+
+    await act(async () =>
+      respond({
+        ok: true,
+        gatewayReference: 'DSB-4242',
+        settledAt: '2026-12-18T12:00:00.000Z',
+      }),
+    );
+    expect(screen.getByRole('heading', { name: /payment successful/i })).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: /start new payment/i }));
+    expect(screen.getByLabelText(/amount/i)).toHaveFocus();
+  });
+
   describe('transaction history', () => {
     const transaction: TransactionRecord = {
       id: '11111111-2222-4333-8444-555555555555',
@@ -283,6 +322,31 @@ describe('SLICE-3: Payment UI, Live Preview, A11y, Focus Management & History Mo
     it('shows the full transaction ID in each row', () => {
       render(<App />);
       expect(screen.getByText(transaction.id)).toBeVisible();
+    });
+
+    it('traps focus and locks scroll in the details dialog, and restores both on Escape', async () => {
+      const user = userEvent.setup();
+      render(<App />);
+      const row = screen.getByRole('button', { name: /view transaction/i });
+
+      await user.click(row);
+      const closeButton = screen.getByRole('button', {
+        name: /close transaction details/i,
+      });
+      expect(closeButton).toHaveFocus();
+      expect(document.body.style.overflow).toBe('hidden');
+
+      await user.tab();
+      expect(closeButton).toHaveFocus();
+      await user.tab({ shift: true });
+      expect(closeButton).toHaveFocus();
+      act(() => screen.getByLabelText(/amount/i).focus());
+      expect(closeButton).toHaveFocus();
+
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(row).toHaveFocus();
+      expect(document.body.style.overflow).toBe('');
     });
 
     it('clears history only after confirmation', async () => {

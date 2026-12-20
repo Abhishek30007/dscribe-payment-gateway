@@ -1,5 +1,5 @@
 import { CreditCard, Lock, ShieldCheck } from 'lucide-react';
-import { type FormEvent, useLayoutEffect, useRef } from 'react';
+import { type FormEvent, type RefObject, useLayoutEffect, useRef } from 'react';
 import type {
   CardNetwork,
   CurrencyCode,
@@ -15,6 +15,7 @@ import {
 } from '../utils/cardValidation';
 
 interface CardInputProps {
+  amountInputRef: RefObject<HTMLInputElement | null>;
   values: PaymentFormValues;
   errors: PaymentFieldErrors;
   cardNetwork: CardNetwork;
@@ -47,6 +48,7 @@ function inputClassName(hasError: boolean): string {
  * Accessible checkout payment form with visible labels and aria-describedby error wiring (BR-1, BR-2, BR-6).
  */
 export function CardInput({
+  amountInputRef,
   values,
   errors,
   cardNetwork,
@@ -115,6 +117,7 @@ export function CardInput({
             Amount
           </label>
           <input
+            ref={amountInputRef}
             id="payment-amount"
             name="amount"
             type="text"

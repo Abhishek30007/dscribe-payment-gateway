@@ -40,35 +40,56 @@ export function TransactionHistory({
   onSelectTransaction,
   onClearHistory,
 }: TransactionHistoryProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   const selectedTransaction =
     transactions.find((item) => item.id === selectedTransactionId) ?? null;
 
+  const isModalOpen = selectedTransaction !== null;
+
   useEffect(() => {
-    if (!selectedTransaction) {
+    if (!isModalOpen) {
       return;
     }
 
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     closeButtonRef.current?.focus();
 
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         onSelectTransaction(null);
-        lastTriggerRef.current?.focus();
+      } else if (event.key === 'Tab') {
+        // Close is the only control in the dialog, so Tab always stays on it.
+        event.preventDefault();
+        closeButtonRef.current?.focus();
+      }
+    };
+
+    // A payment result can move focus behind the dialog while it is open.
+    const handleFocusIn = (event: FocusEvent): void => {
+      if (
+        event.target instanceof Node &&
+        !dialogRef.current?.contains(event.target)
+      ) {
+        closeButtonRef.current?.focus();
       }
     };
 
     document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('focusin', handleFocusIn);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('focusin', handleFocusIn);
+      document.body.style.overflow = previousOverflow;
+      lastTriggerRef.current?.focus();
     };
-  }, [onSelectTransaction, selectedTransaction]);
+  }, [isModalOpen, onSelectTransaction]);
 
   const handleCloseModal = (): void => {
     onSelectTransaction(null);
-    lastTriggerRef.current?.focus();
   };
 
   const handleClear = (): void => {
@@ -159,10 +180,11 @@ export function TransactionHistory({
           onClick={handleCloseModal}
         >
           <div
+            ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="tx-modal-title"
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl ring-1 ring-slate-200"
+            className="max-h-full w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl ring-1 ring-slate-200"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">

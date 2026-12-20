@@ -49,9 +49,11 @@ for (const viewport of VIEWPORTS) {
       await expect(payButton).toBeEnabled();
       await payButton.click();
 
-      await expect(
-        page.getByRole('heading', { name: /processing payment/i }),
-      ).toBeVisible();
+      const processingHeading = page.getByRole('heading', {
+        name: /processing payment/i,
+      });
+      await expect(processingHeading).toBeFocused();
+      await expect(processingHeading).toBeInViewport();
 
       const outcomeHeading = page.getByRole('heading', {
         name: /payment (successful|failed|timed out)/i,
@@ -59,10 +61,7 @@ for (const viewport of VIEWPORTS) {
       await expect(outcomeHeading).toBeVisible({ timeout: 10_000 });
 
       // Verify focus moved to the outcome heading
-      const focusedTag = await page.evaluate(
-        () => document.activeElement?.tagName ?? '',
-      );
-      expect(focusedTag).toBe('H2');
+      await expect(outcomeHeading).toBeFocused();
 
       // 5. Check zero horizontal overflow & zero axe violations in outcome state
       const outcomeOverflow = await page.evaluate(() => {

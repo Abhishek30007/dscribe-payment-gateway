@@ -37,7 +37,7 @@ export function App({ gateway }: AppProps) {
                 DScribe Pay
               </h1>
               <p className="text-xs text-slate-600">
-                Resilient Payment Gateway Checkout
+                Checkout
               </p>
             </div>
           </div>
@@ -78,7 +78,7 @@ export function App({ gateway }: AppProps) {
                     Payment Details
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-600">
-                    Enter card credentials below. Validation runs live as you type.
+                    Enter your card details.
                   </p>
                 </div>
 

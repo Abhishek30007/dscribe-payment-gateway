@@ -131,7 +131,7 @@ export function CardInput({
             className={inputClassName(Boolean(errors.amount))}
           />
           <p id="payment-amount-hint" className="mt-1 text-xs text-slate-600">
-            Exact minor-unit validation (up to 2 decimal places, greater than 0).
+            Up to 2 decimal places.
           </p>
           {errors.amount && (
             <p
@@ -237,7 +237,7 @@ export function CardInput({
           className={`${inputClassName(Boolean(errors.cardNumber))} font-mono`}
         />
         <p id="card-number-hint" className="mt-1 text-xs text-slate-600">
-          Supports Visa, Mastercard, and American Express (Luhn verified).
+          We accept Visa, Mastercard and American Express.
         </p>
         {errors.cardNumber && (
           <p
@@ -336,7 +336,7 @@ export function CardInput({
 
         <p className="mt-2.5 flex items-center justify-center gap-1.5 text-xs text-slate-600">
           <ShieldCheck className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-          <span>Protected by idempotent transaction keys &amp; 6s timeout guard</span>
+          <span>Test mode. No real card is charged.</span>
         </p>
       </div>
     </form>

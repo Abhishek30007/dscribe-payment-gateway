@@ -237,9 +237,7 @@ export function TransactionHistory({
                 </dd>
               </div>
               <div className="border-b border-slate-100 pb-2">
-                <dt className="font-medium text-slate-600">
-                  Idempotent Transaction ID
-                </dt>
+                <dt className="font-medium text-slate-600">Transaction ID</dt>
                 <dd className="mt-1 break-all font-mono text-xs text-slate-900">
                   {selectedTransaction.id}
                 </dd>

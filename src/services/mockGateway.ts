@@ -19,7 +19,7 @@ const FAILURE_SCENARIOS: readonly FailureScenario[] = [
   },
   {
     errorCode: 'RISK_VELOCITY_LIMIT',
-    reason: 'Transaction blocked by issuer velocity protection.',
+    reason: 'Your bank blocked this payment after too many recent attempts.',
   },
 ];
 

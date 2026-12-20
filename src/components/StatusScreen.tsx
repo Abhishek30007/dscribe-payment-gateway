@@ -232,7 +232,7 @@ export function StatusScreen({
 
           {activeTransactionId && (
             <p className="break-all font-mono text-xs text-slate-800">
-              Idempotent Transaction ID: {activeTransactionId}
+              Transaction ID: {activeTransactionId}
             </p>
           )}
 

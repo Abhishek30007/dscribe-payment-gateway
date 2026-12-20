@@ -199,6 +199,28 @@ describe('Mock Gateway, Store, Storage & 6s AbortController Flow', () => {
   });
 
   describe('mockGateway.ts', () => {
+    it.each([
+      { roll: 0, delay: GATEWAY_RESPONSE_DELAY_MS, ok: true },
+      { roll: 0.599, delay: GATEWAY_RESPONSE_DELAY_MS, ok: true },
+      { roll: 0.6, delay: GATEWAY_RESPONSE_DELAY_MS, ok: false },
+      { roll: 0.849, delay: GATEWAY_RESPONSE_DELAY_MS, ok: false },
+      { roll: 0.85, delay: GATEWAY_SLOW_DELAY_MS, ok: true },
+      { roll: 0.999, delay: GATEWAY_SLOW_DELAY_MS, ok: true },
+    ])('roll $roll answers after $delay ms with ok=$ok', async ({ roll, delay, ok }) => {
+      const onSettled = vi.fn();
+      const promise = processMockPayment(
+        SAMPLE_PAYLOAD,
+        new AbortController().signal,
+        () => roll,
+      );
+      void promise.then(onSettled);
+
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      expect(onSettled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(onSettled).toHaveBeenCalledWith(expect.objectContaining({ ok }));
+    });
+
     it('resolves Success (~60% branch) after ~2s', async () => {
       const controller = new AbortController();
       const promise = processMockPayment(SAMPLE_PAYLOAD, controller.signal, () => 0.3);

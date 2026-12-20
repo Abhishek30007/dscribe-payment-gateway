@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
@@ -91,6 +91,33 @@ describe('Payment UI, Live Preview, A11y, Focus Management & History Modal', () 
 
     await user.type(amountInput, '{Backspace}');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('links an invalid CVV to its visible error', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const cvvInput = screen.getByLabelText(/cvv/i);
+
+    await user.type(cvvInput, '12');
+    await user.tab();
+
+    expect(cvvInput).toHaveAttribute('aria-invalid', 'true');
+    const errorId = cvvInput.getAttribute('aria-describedby') ?? '';
+    expect(document.getElementById(errorId)).toHaveTextContent('CVV must be 3 digits.');
+  });
+
+  it.each([
+    ['4242', 'Visa'],
+    ['5555', 'Mastercard'],
+    ['3782', 'Amex'],
+  ])('shows the badge for %s as %s in the form', async (digits, badge) => {
+    const user = userEvent.setup();
+    render(<App />);
+    const form = within(screen.getByRole('form'));
+    expect(form.queryByText(badge)).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/card number/i), digits);
+    expect(form.getByText(badge)).toBeVisible();
   });
 
   it('keeps the cursor in place when editing the middle of the card number or expiry', async () => {
@@ -458,6 +485,13 @@ describe('Payment UI, Live Preview, A11y, Focus Management & History Modal', () 
     it('shows the full transaction ID in each row', () => {
       render(<App />);
       expect(screen.getByText(transaction.id)).toBeVisible();
+    });
+
+    it('shows the date and time in each row', () => {
+      render(<App />);
+      expect(
+        screen.getByRole('button', { name: /view transaction/i }),
+      ).toHaveTextContent(/18 Dec 2026, \d{1,2}:\d{2}/);
     });
 
     it('traps focus and locks scroll in the details dialog, and restores both on Escape', async () => {

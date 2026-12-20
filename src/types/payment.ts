@@ -34,6 +34,10 @@ export interface PaymentPayload {
   expiry: string;
 }
 
+/**
+ * What a gateway returns. settledAt and errorCode are part of that contract, as a real
+ * gateway would send them, but the page does not show them.
+ */
 export type GatewayResponse =
   | {
       ok: true;

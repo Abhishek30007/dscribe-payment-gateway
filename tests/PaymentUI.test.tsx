@@ -143,4 +143,43 @@ describe('SLICE-3: Payment UI, Live Preview, A11y, Focus Management & History Mo
     ).not.toBeInTheDocument();
     expect(screen.getByText(/maximum.*3.*attempts/i)).toBeInTheDocument();
   });
+
+  it.each<{ outcome: string; heading: RegExp; response: GatewayResponse }>([
+    {
+      outcome: 'Success',
+      heading: /payment successful/i,
+      response: {
+        ok: true,
+        gatewayReference: 'DSB-4242',
+        settledAt: '2026-12-18T12:00:00.000Z',
+      },
+    },
+    {
+      outcome: 'Failed',
+      heading: /payment failed/i,
+      response: {
+        ok: false,
+        errorCode: 'DO_NOT_HONOR',
+        reason: 'Issuing bank declined authorization.',
+      },
+    },
+  ])(
+    'replaces the form with the result screen after $outcome, leaving one history row',
+    async ({ heading, response }) => {
+      const user = userEvent.setup();
+      render(<App gateway={async () => response} />);
+
+      await user.type(screen.getByLabelText(/cardholder name/i), 'Abhishek Kumar');
+      await user.type(screen.getByLabelText(/card number/i), '4242424242424242');
+      await user.type(screen.getByLabelText(/expiry/i), '0829');
+      await user.type(screen.getByLabelText(/cvv/i), '123');
+      await user.type(screen.getByLabelText(/amount/i), '500');
+      await user.click(screen.getByRole('button', { name: /^pay/i }));
+
+      expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^pay/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('form')).not.toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: /view transaction/i })).toHaveLength(1);
+    },
+  );
 });

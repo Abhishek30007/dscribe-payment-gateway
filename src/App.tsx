@@ -17,6 +17,7 @@ interface AppProps {
 export function App({ gateway }: AppProps) {
   const flow = usePaymentFlow(gateway ? { gateway } : undefined);
   const clearHistory = usePaymentStore((s) => s.clearHistory);
+  const isFormVisible = flow.status === 'Idle' || flow.isProcessing;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -59,34 +60,36 @@ export function App({ gateway }: AppProps) {
               onReset={flow.handleReset}
             />
 
-            <section
-              aria-labelledby="checkout-form-heading"
-              className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs"
-            >
-              <div className="mb-5 border-b border-slate-100 pb-4">
-                <h2
-                  id="checkout-form-heading"
-                  className="text-base font-bold text-slate-900"
-                >
-                  Payment Details
-                </h2>
-                <p className="mt-0.5 text-xs text-slate-600">
-                  Enter card credentials below. Validation runs live as you type.
-                </p>
-              </div>
+            {isFormVisible && (
+              <section
+                aria-labelledby="checkout-form-heading"
+                className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs"
+              >
+                <div className="mb-5 border-b border-slate-100 pb-4">
+                  <h2
+                    id="checkout-form-heading"
+                    className="text-base font-bold text-slate-900"
+                  >
+                    Payment Details
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-600">
+                    Enter card credentials below. Validation runs live as you type.
+                  </p>
+                </div>
 
-              <CardInput
-                values={flow.values}
-                errors={flow.errors}
-                cardNetwork={flow.cardNetwork}
-                isSubmitDisabled={flow.isSubmitDisabled}
-                isProcessing={flow.isProcessing}
-                onFieldChange={flow.handleFieldChange}
-                onCurrencyChange={flow.handleCurrencyChange}
-                onFieldBlur={flow.handleFieldBlur}
-                onSubmit={flow.handleSubmit}
-              />
-            </section>
+                <CardInput
+                  values={flow.values}
+                  errors={flow.errors}
+                  cardNetwork={flow.cardNetwork}
+                  isSubmitDisabled={flow.isSubmitDisabled}
+                  isProcessing={flow.isProcessing}
+                  onFieldChange={flow.handleFieldChange}
+                  onCurrencyChange={flow.handleCurrencyChange}
+                  onFieldBlur={flow.handleFieldBlur}
+                  onSubmit={flow.handleSubmit}
+                />
+              </section>
+            )}
           </div>
 
           {/* Right column: Live Card Preview & Transaction History */}

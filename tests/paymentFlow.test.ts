@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { usePaymentFlow } from '../src/hooks/usePaymentFlow';
+import { type PaymentGatewayFn, usePaymentFlow } from '../src/hooks/usePaymentFlow';
 import {
   GATEWAY_RESPONSE_DELAY_MS,
   GATEWAY_SLOW_DELAY_MS,
@@ -251,6 +251,54 @@ describe('SLICE-2: Mock Gateway, Store, Storage & 6s AbortController Flow (BR-4,
       expect(result.current.transactions).toHaveLength(1);
       expect(result.current.transactions[0]?.id).toBe(fixedUuid);
       expect(result.current.transactions[0]?.attempts).toBe(3);
+    });
+
+    it.each<{ status: string; gateway: PaymentGatewayFn }>([
+      {
+        status: 'Success',
+        gateway: async () => ({
+          ok: true,
+          gatewayReference: 'DSB-4242',
+          settledAt: '2026-12-18T12:00:00.000Z',
+        }),
+      },
+      {
+        status: 'Failed',
+        gateway: async () => ({
+          ok: false,
+          errorCode: 'DO_NOT_HONOR',
+          reason: 'Issuing bank declined authorization.',
+        }),
+      },
+      {
+        status: 'Timeout',
+        gateway: async () => {
+          throw new DOMException('Request timed out', 'AbortError');
+        },
+      },
+    ])('ignores a second submit after $status', async ({ status, gateway }) => {
+      const gatewaySpy = vi.fn(gateway);
+      const { result } = renderHook(() => usePaymentFlow({ gateway: gatewaySpy }));
+
+      act(() => {
+        result.current.handleFieldChange('cardholderName', 'Abhishek Kumar');
+        result.current.handleFieldChange('cardNumber', '4242424242424242');
+        result.current.handleFieldChange('expiry', '08/29');
+        result.current.handleFieldChange('cvv', '123');
+        result.current.handleFieldChange('amount', '250.00');
+      });
+
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+      expect(result.current.status).toBe(status);
+      expect(result.current.isSubmitDisabled).toBe(true);
+
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+      expect(gatewaySpy).toHaveBeenCalledTimes(1);
+      expect(result.current.transactions).toHaveLength(1);
     });
   });
 });

@@ -116,7 +116,7 @@ export function usePaymentFlow(options?: UsePaymentFlowOptions) {
   const validationErrors = useMemo(() => validatePaymentForm(values), [values]);
   const isFormValid = Object.keys(validationErrors).length === 0;
   const isProcessing = status === 'Processing';
-  const isSubmitDisabled = !isFormValid || isProcessing;
+  const isSubmitDisabled = !isFormValid || status !== 'Idle';
   const canRetry =
     (status === 'Failed' || status === 'Timeout') &&
     attemptCount < maxAttempts &&
@@ -212,7 +212,7 @@ export function usePaymentFlow(options?: UsePaymentFlowOptions) {
 
   const handleSubmit = useCallback(async (): Promise<void> => {
     const currentStatus = usePaymentStore.getState().status;
-    if (currentStatus === 'Processing') {
+    if (currentStatus !== 'Idle') {
       return;
     }
 

@@ -8,7 +8,7 @@ import type {
 } from '../types/payment';
 import {
   clearTransactions,
-  loadTransactions,
+  loadAndRecoverTransactions,
   upsertTransaction,
 } from '../utils/storage';
 
@@ -70,7 +70,7 @@ export const usePaymentStore = create<PaymentStoreState>((set, get) => ({
   lastErrorReason: null,
   failureKind: null,
   lastGatewayReference: null,
-  transactions: loadTransactions(),
+  transactions: loadAndRecoverTransactions(),
   selectedTransactionId: null,
 
   startPayment: (payload) => {

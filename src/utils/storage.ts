@@ -2,6 +2,8 @@ import type { TransactionRecord } from '../types/payment';
 
 export const STORAGE_KEY = 'dscribe_payment_transactions_v1';
 const MAX_STORED_TRANSACTIONS = 50;
+const INTERRUPTED_REASON =
+  'Interrupted by a page refresh. Outcome unknown.';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -40,11 +42,10 @@ function isValidTransactionRecord(value: unknown): value is TransactionRecord {
  * Safely loads persisted transaction records from localStorage.
  */
 export function loadTransactions(): TransactionRecord[] {
-  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
-    return [];
-  }
-
   try {
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+      return [];
+    }
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) {
       return [];
@@ -63,16 +64,34 @@ export function loadTransactions(): TransactionRecord[] {
  * Safely persists the transaction list to localStorage.
  */
 export function saveTransactions(records: TransactionRecord[]): void {
-  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
-    return;
-  }
-
   try {
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+      return;
+    }
     const bounded = records.slice(0, MAX_STORED_TRANSACTIONS);
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(bounded));
   } catch {
     // Ignore storage quota / privacy mode errors gracefully.
   }
+}
+
+/**
+ * Loads history for a fresh page. A saved Processing row lost its request in the
+ * refresh, so it becomes Timeout.
+ */
+export function loadAndRecoverTransactions(): TransactionRecord[] {
+  const saved = loadTransactions();
+  if (!saved.some((item) => item.status === 'Processing')) {
+    return saved;
+  }
+
+  const recovered = saved.map((item): TransactionRecord =>
+    item.status === 'Processing'
+      ? { ...item, status: 'Timeout', lastErrorReason: INTERRUPTED_REASON }
+      : item,
+  );
+  saveTransactions(recovered);
+  return recovered;
 }
 
 /**
@@ -100,11 +119,10 @@ export function upsertTransaction(
  * Clears all persisted transactions from localStorage.
  */
 export function clearTransactions(): void {
-  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
-    return;
-  }
-
   try {
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+      return;
+    }
     window.localStorage.removeItem(STORAGE_KEY);
   } catch {
     // Ignore storage errors gracefully.

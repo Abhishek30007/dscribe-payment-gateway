@@ -11,7 +11,11 @@ import {
   processMockPayment,
 } from '../src/services/mockGateway';
 import { usePaymentStore } from '../src/store/usePaymentStore';
-import type { GatewayResponse, PaymentPayload } from '../src/types/payment';
+import type {
+  GatewayResponse,
+  PaymentPayload,
+  TransactionRecord,
+} from '../src/types/payment';
 import {
   STORAGE_KEY,
   clearTransactions,
@@ -92,6 +96,56 @@ describe('SLICE-2: Mock Gateway, Store, Storage & 6s AbortController Flow (BR-4,
 
       clearTransactions();
       expect(loadTransactions()).toHaveLength(0);
+    });
+  });
+
+  describe('history recovery on load', () => {
+    const interrupted: TransactionRecord = {
+      id: 'tx-interrupted',
+      amountMinorUnits: 50000,
+      currency: 'INR',
+      status: 'Processing',
+      attempts: 2,
+      timestamp: '2026-12-18T10:00:00.000Z',
+      lastErrorReason: null,
+      cardLast4: '4242',
+      cardNetwork: 'visa',
+      cardholderName: 'Abhishek Kumar',
+    };
+
+    it('changes a saved Processing row to Timeout when the app loads', async () => {
+      const finished: TransactionRecord = {
+        ...interrupted,
+        id: 'tx-finished',
+        status: 'Success',
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify([interrupted, finished]));
+
+      vi.resetModules();
+      const { usePaymentStore: freshStore } = await import(
+        '../src/store/usePaymentStore'
+      );
+
+      const expected = [
+        {
+          ...interrupted,
+          status: 'Timeout',
+          lastErrorReason: 'Interrupted by a page refresh. Outcome unknown.',
+        },
+        finished,
+      ];
+      expect(freshStore.getState().transactions).toEqual(expected);
+      expect(loadTransactions()).toEqual(expected);
+    });
+
+    it('keeps working when the browser blocks storage', () => {
+      vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+        throw new DOMException('Access denied', 'SecurityError');
+      });
+
+      expect(loadTransactions()).toEqual([]);
+      expect(upsertTransaction(interrupted, [])).toEqual([interrupted]);
+      expect(() => clearTransactions()).not.toThrow();
     });
   });
 

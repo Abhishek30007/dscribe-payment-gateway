@@ -3,7 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
 import { usePaymentStore } from '../src/store/usePaymentStore';
-import type { GatewayResponse, PaymentPayload } from '../src/types/payment';
+import type {
+  GatewayResponse,
+  PaymentPayload,
+  TransactionRecord,
+} from '../src/types/payment';
 
 describe('SLICE-3: Payment UI, Live Preview, A11y, Focus Management & History Modal (BR-3, BR-6)', () => {
   beforeEach(() => {
@@ -208,6 +212,49 @@ describe('SLICE-3: Payment UI, Live Preview, A11y, Focus Management & History Mo
     expect(usePaymentStore.getState().transactions[0]).toMatchObject({
       status: 'Failed',
       lastErrorReason: expect.stringMatching(/could not reach the payment service/i),
+    });
+  });
+
+  describe('transaction history', () => {
+    const transaction: TransactionRecord = {
+      id: '11111111-2222-4333-8444-555555555555',
+      amountMinorUnits: 50000,
+      currency: 'INR',
+      status: 'Failed',
+      attempts: 1,
+      timestamp: '2026-12-18T10:00:00.000Z',
+      lastErrorReason: 'Declined.',
+      cardLast4: '4242',
+      cardNetwork: 'visa',
+      cardholderName: 'Abhishek Kumar',
+    };
+
+    beforeEach(() => {
+      usePaymentStore.setState({ transactions: [transaction] });
+    });
+
+    it('shows the full transaction ID in each row', () => {
+      render(<App />);
+      expect(screen.getByText(transaction.id)).toBeVisible();
+    });
+
+    it('clears history only after confirmation', async () => {
+      const user = userEvent.setup();
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      render(<App />);
+
+      await user.click(screen.getByRole('button', { name: 'Clear' }));
+      expect(screen.getByText(transaction.id)).toBeInTheDocument();
+
+      confirm.mockReturnValue(true);
+      await user.click(screen.getByRole('button', { name: 'Clear' }));
+      expect(screen.queryByText(transaction.id)).not.toBeInTheDocument();
+    });
+
+    it('disables Clear while a payment is processing', () => {
+      usePaymentStore.setState({ status: 'Processing' });
+      render(<App />);
+      expect(screen.getByRole('button', { name: 'Clear' })).toBeDisabled();
     });
   });
 });

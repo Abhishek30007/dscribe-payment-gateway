@@ -107,6 +107,7 @@ export function App({ gateway }: AppProps) {
             <TransactionHistory
               transactions={flow.transactions}
               selectedTransactionId={flow.selectedTransactionId}
+              isProcessing={flow.isProcessing}
               onSelectTransaction={flow.selectTransaction}
               onClearHistory={clearHistory}
             />

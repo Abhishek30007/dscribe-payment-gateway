@@ -1,11 +1,12 @@
 import { History, Trash2, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { MAX_PAYMENT_ATTEMPTS } from '../store/usePaymentStore';
-import type { TransactionRecord, TransactionStatus } from '../types/payment';
+import type { Transaction, TransactionStatus } from '../types/payment';
 import { formatMinorUnits } from '../utils/cardValidation';
+import { formatTimestamp } from '../utils/formatTimestamp';
 
 interface TransactionHistoryProps {
-  transactions: TransactionRecord[];
+  transactions: Transaction[];
   selectedTransactionId: string | null;
   isProcessing: boolean;
   onSelectTransaction: (id: string | null) => void;
@@ -19,20 +20,6 @@ const STATUS_BADGE: Record<TransactionStatus, string> = {
   Timeout: 'bg-amber-100 text-amber-950',
 };
 
-function formatTimestamp(isoString: string): string {
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) {
-    return isoString;
-  }
-  return date.toLocaleString('en-IN', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
-}
-
-/**
- * Persistent localStorage transaction history list and accessible detail modal (BR-5, BR-6).
- */
 export function TransactionHistory({
   transactions,
   selectedTransactionId,
@@ -119,7 +106,7 @@ export function TransactionHistory({
             type="button"
             onClick={handleClear}
             disabled={isProcessing}
-            className="disabled:cursor-not-allowed disabled:opacity-50 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Clear</span>

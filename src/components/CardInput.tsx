@@ -1,16 +1,16 @@
 import { CreditCard, Lock, ShieldCheck } from 'lucide-react';
 import { type FormEvent, type RefObject, useLayoutEffect, useRef } from 'react';
 import type {
-  CardNetwork,
+  CardType,
   CurrencyCode,
   PaymentFieldErrors,
   PaymentFieldName,
   PaymentFormValues,
 } from '../types/payment';
 import {
-  formatMinorUnits,
+  formatAmountInput,
   getCaretAfterDigits,
-  parseAmountToMinorUnits,
+  getCvvLength,
   stripNonDigits,
 } from '../utils/cardValidation';
 
@@ -18,7 +18,7 @@ interface CardInputProps {
   amountInputRef: RefObject<HTMLInputElement | null>;
   values: PaymentFormValues;
   errors: PaymentFieldErrors;
-  cardNetwork: CardNetwork;
+  cardNetwork: CardType;
   isSubmitDisabled: boolean;
   isProcessing: boolean;
   onFieldChange: (field: PaymentFieldName, value: string) => void;
@@ -27,7 +27,7 @@ interface CardInputProps {
   onSubmit: () => Promise<void>;
 }
 
-const NETWORK_DISPLAY: Record<CardNetwork, string> = {
+const NETWORK_DISPLAY: Record<CardType, string> = {
   visa: 'Visa',
   mastercard: 'Mastercard',
   amex: 'Amex',
@@ -44,9 +44,6 @@ function inputClassName(hasError: boolean): string {
     : `${base} border-slate-300 focus:border-indigo-600 focus:ring-indigo-500/30`;
 }
 
-/**
- * Accessible checkout payment form with visible labels and aria-describedby error wiring (BR-1, BR-2, BR-6).
- */
 export function CardInput({
   amountInputRef,
   values,
@@ -94,11 +91,9 @@ export function CardInput({
     void onSubmit();
   };
 
-  const parsedMinor = parseAmountToMinorUnits(values.amount);
   const submitAmountText =
-    parsedMinor !== null
-      ? ` ${formatMinorUnits(parsedMinor, values.currency)}`
-      : '';
+    formatAmountInput(values.amount, values.currency) ?? 'Now';
+  const cvvLength = getCvvLength(cardNetwork);
 
   return (
     <form
@@ -107,7 +102,6 @@ export function CardInput({
       aria-label="Card payment checkout form"
       className="space-y-5"
     >
-      {/* Amount & Currency */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
         <div className="sm:col-span-8">
           <label
@@ -176,7 +170,6 @@ export function CardInput({
         </div>
       </div>
 
-      {/* Cardholder Name */}
       <div>
         <label
           htmlFor="cardholder-name"
@@ -211,7 +204,6 @@ export function CardInput({
         )}
       </div>
 
-      {/* Card Number */}
       <div>
         <div className="flex items-center justify-between gap-2">
           <label
@@ -258,7 +250,6 @@ export function CardInput({
         )}
       </div>
 
-      {/* Expiry & CVV */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label
@@ -299,7 +290,7 @@ export function CardInput({
             htmlFor="card-cvv"
             className="block text-sm font-semibold text-slate-800"
           >
-            {cardNetwork === 'amex' ? 'CVV (4 digits)' : 'CVV (3 digits)'}
+            CVV ({cvvLength} digits)
           </label>
           <input
             id="card-cvv"
@@ -307,8 +298,8 @@ export function CardInput({
             type="password"
             inputMode="numeric"
             autoComplete="cc-csc"
-            placeholder={cardNetwork === 'amex' ? '1234' : '123'}
-            maxLength={cardNetwork === 'amex' ? 4 : 3}
+            placeholder={'1234'.slice(0, cvvLength)}
+            maxLength={cvvLength}
             value={values.cvv}
             disabled={isProcessing}
             aria-invalid={Boolean(errors.cvv)}
@@ -329,7 +320,6 @@ export function CardInput({
         </div>
       </div>
 
-      {/* Submit */}
       <div className="pt-2">
         <button
           type="submit"
@@ -340,7 +330,7 @@ export function CardInput({
           <span>
             {isProcessing
               ? 'Processing Payment...'
-              : `Pay${submitAmountText || ' Now'}`}
+              : `Pay ${submitAmountText}`}
           </span>
         </button>
 

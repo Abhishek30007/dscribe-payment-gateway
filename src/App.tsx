@@ -12,10 +12,6 @@ interface AppProps {
   gateway?: PaymentGatewayFn;
 }
 
-/**
- * Root checkout application composing live card preview, payment form,
- * lifecycle status display, and persistent transaction history.
- */
 export function App({ gateway }: AppProps) {
   const flow = usePaymentFlow(gateway ? { gateway } : undefined);
   const clearHistory = usePaymentStore((s) => s.clearHistory);
@@ -54,7 +50,6 @@ export function App({ gateway }: AppProps) {
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
-          {/* Left column: Payment Form & Status */}
           <div className="min-w-0 space-y-6 lg:col-span-7">
             <StatusScreen
               status={flow.status}
@@ -103,7 +98,6 @@ export function App({ gateway }: AppProps) {
             )}
           </div>
 
-          {/* Right column: Live Card Preview & Transaction History */}
           <div className="min-w-0 space-y-6 lg:col-span-5">
             <CardPreview
               cardholderName={flow.values.cardholderName}
@@ -127,5 +121,3 @@ export function App({ gateway }: AppProps) {
     </div>
   );
 }
-
-export default App;

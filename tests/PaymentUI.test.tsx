@@ -6,10 +6,10 @@ import { usePaymentStore } from '../src/store/usePaymentStore';
 import type {
   GatewayResponse,
   PaymentPayload,
-  TransactionRecord,
+  Transaction,
 } from '../src/types/payment';
 
-describe('SLICE-3: Payment UI, Live Preview, A11y, Focus Management & History Modal (BR-3, BR-6)', () => {
+describe('Payment UI, Live Preview, A11y, Focus Management & History Modal', () => {
   beforeEach(() => {
     localStorage.clear();
     usePaymentStore.getState().clearHistory();
@@ -302,7 +302,7 @@ describe('SLICE-3: Payment UI, Live Preview, A11y, Focus Management & History Mo
   });
 
   describe('transaction history', () => {
-    const transaction: TransactionRecord = {
+    const transaction: Transaction = {
       id: '11111111-2222-4333-8444-555555555555',
       amountMinorUnits: 50000,
       currency: 'INR',

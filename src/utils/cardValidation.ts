@@ -1,21 +1,18 @@
 import type {
-  CardNetwork,
+  CardType,
   CurrencyCode,
   PaymentFieldErrors,
   PaymentFieldName,
   PaymentFormValues,
 } from '../types/payment';
 
-const CARD_GROUP_SIZES: Record<CardNetwork, readonly number[]> = {
+const CARD_GROUP_SIZES: Record<CardType, readonly number[]> = {
   amex: [4, 6, 5],
   visa: [4, 4, 4, 4],
   mastercard: [4, 4, 4, 4],
   unknown: [4, 4, 4, 4],
 };
 
-/**
- * Strips all non-digit characters from an input string.
- */
 export function stripNonDigits(value: string): string {
   return value.replace(/\D/g, '');
 }
@@ -23,7 +20,7 @@ export function stripNonDigits(value: string): string {
 /**
  * Detects card network from BIN prefixes (Visa, Mastercard, Amex).
  */
-export function detectCardNetwork(rawOrFormatted: string): CardNetwork {
+export function detectCardNetwork(rawOrFormatted: string): CardType {
   const digits = stripNonDigits(rawOrFormatted);
   if (!digits) {
     return 'unknown';
@@ -51,10 +48,7 @@ export function detectCardNetwork(rawOrFormatted: string): CardNetwork {
   return 'unknown';
 }
 
-/**
- * Returns the maximum digit length allowed for a given card network.
- */
-export function getMaxCardDigits(network: CardNetwork): number {
+function getMaxCardDigits(network: CardType): number {
   return network === 'amex' ? 15 : 16;
 }
 
@@ -147,9 +141,6 @@ export function isValidLuhn(rawOrFormatted: string): boolean {
   return sum % 10 === 0;
 }
 
-/**
- * Validates cardholder name.
- */
 export function validateCardholderName(name: string): string | undefined {
   const trimmed = name.trim();
   if (!trimmed) {
@@ -267,20 +258,20 @@ export function validateExpiry(
   return undefined;
 }
 
-/**
- * Validates CVV length (4 digits for Amex, 3 digits otherwise).
- */
+export function getCvvLength(network: CardType): 3 | 4 {
+  return network === 'amex' ? 4 : 3;
+}
+
 export function validateCvv(
   value: string,
-  network: CardNetwork,
+  network: CardType,
 ): string | undefined {
   const trimmed = value.trim();
   if (!trimmed) {
     return 'CVV is required.';
   }
 
-  const requiredDigits = network === 'amex' ? 4 : 3;
-  if (!/^\d+$/.test(trimmed) || trimmed.length !== requiredDigits) {
+  if (!/^\d+$/.test(trimmed) || trimmed.length !== getCvvLength(network)) {
     return network === 'amex'
       ? 'CVV must be 4 digits for American Express.'
       : 'CVV must be 3 digits.';
@@ -363,9 +354,17 @@ export function formatMinorUnits(
 }
 
 /**
- * Validates a single field from the payment form.
+ * Formats a typed amount for display, or returns null while it is not valid.
  */
-export function validatePaymentField(
+export function formatAmountInput(
+  rawAmount: string,
+  currency: CurrencyCode,
+): string | null {
+  const minorUnits = parseAmountToMinorUnits(rawAmount);
+  return minorUnits === null ? null : formatMinorUnits(minorUnits, currency);
+}
+
+function validatePaymentField(
   field: PaymentFieldName,
   values: PaymentFormValues,
   referenceDate: Date = new Date(),

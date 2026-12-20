@@ -1,8 +1,8 @@
 export type CurrencyCode = 'INR' | 'USD' | 'EUR';
 
-export type CardNetwork = 'visa' | 'mastercard' | 'amex' | 'unknown';
+export type CardType = 'visa' | 'mastercard' | 'amex' | 'unknown';
 
-export type PaymentLifecycleStatus =
+export type PaymentStatus =
   | 'Idle'
   | 'Processing'
   | 'Success'
@@ -30,7 +30,7 @@ export interface PaymentPayload {
   currency: CurrencyCode;
   cardholderName: string;
   cardLast4: string;
-  cardNetwork: CardNetwork;
+  cardNetwork: CardType;
   expiry: string;
 }
 
@@ -48,9 +48,9 @@ export type GatewayResponse =
 
 export type FailureKind = 'declined' | 'network';
 
-export type TransactionStatus = Exclude<PaymentLifecycleStatus, 'Idle'>;
+export type TransactionStatus = Exclude<PaymentStatus, 'Idle'>;
 
-export interface TransactionRecord {
+export interface Transaction {
   id: string;
   amountMinorUnits: number;
   currency: CurrencyCode;
@@ -59,7 +59,7 @@ export interface TransactionRecord {
   timestamp: string;
   lastErrorReason: string | null;
   cardLast4: string;
-  cardNetwork: CardNetwork;
+  cardNetwork: CardType;
   cardholderName: string;
   gatewayReference?: string;
 }

@@ -9,13 +9,13 @@ import {
 import { useEffect, useRef } from 'react';
 import type {
   FailureKind,
-  PaymentLifecycleStatus,
+  PaymentStatus,
   PaymentPayload,
 } from '../types/payment';
 import { formatMinorUnits } from '../utils/cardValidation';
 
 interface StatusScreenProps {
-  status: PaymentLifecycleStatus;
+  status: PaymentStatus;
   attemptCount: number;
   maxAttempts: number;
   activeTransactionId: string | null;
@@ -28,9 +28,6 @@ interface StatusScreenProps {
   onReset: (clearInputs?: boolean) => void;
 }
 
-/**
- * Payment lifecycle status display with programmatic focus management on completion (BR-4, BR-5, BR-6).
- */
 export function StatusScreen({
   status,
   attemptCount,
@@ -45,7 +42,7 @@ export function StatusScreen({
   onReset,
 }: StatusScreenProps) {
   const headingRef = useRef<HTMLHeadingElement | null>(null);
-  const previousStatusRef = useRef<PaymentLifecycleStatus>(status);
+  const previousStatusRef = useRef<PaymentStatus>(status);
 
   useEffect(() => {
     const prev = previousStatusRef.current;

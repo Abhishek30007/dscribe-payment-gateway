@@ -1,10 +1,9 @@
 import { Eye, EyeOff, Wifi } from 'lucide-react';
 import { useState } from 'react';
-import type { CardNetwork, CurrencyCode } from '../types/payment';
+import type { CardType, CurrencyCode } from '../types/payment';
 import {
-  formatMinorUnits,
+  formatAmountInput,
   maskCardNumber,
-  parseAmountToMinorUnits,
 } from '../utils/cardValidation';
 
 interface CardPreviewProps {
@@ -13,26 +12,23 @@ interface CardPreviewProps {
   expiry: string;
   amount: string;
   currency: CurrencyCode;
-  network: CardNetwork;
+  network: CardType;
 }
 
-const NETWORK_THEME: Record<CardNetwork, string> = {
+const NETWORK_THEME: Record<CardType, string> = {
   visa: 'from-indigo-900 via-blue-900 to-slate-900',
   mastercard: 'from-slate-900 via-zinc-900 to-amber-950',
   amex: 'from-emerald-950 via-teal-900 to-slate-900',
   unknown: 'from-slate-900 via-slate-800 to-indigo-950',
 };
 
-const NETWORK_LABEL: Record<CardNetwork, string> = {
+const NETWORK_LABEL: Record<CardType, string> = {
   visa: 'VISA',
   mastercard: 'Mastercard',
   amex: 'AMEX',
   unknown: 'CARD',
 };
 
-/**
- * Interactive live credit/debit card visual preview (BR-3).
- */
 export function CardPreview({
   cardholderName,
   cardNumber,
@@ -47,9 +43,7 @@ export function CardPreview({
     ? cardNumber || '•••• •••• •••• ••••'
     : maskCardNumber(cardNumber);
 
-  const parsedMinor = parseAmountToMinorUnits(amount);
-  const formattedAmount =
-    parsedMinor !== null ? formatMinorUnits(parsedMinor, currency) : null;
+  const formattedAmount = formatAmountInput(amount, currency);
 
   return (
     <section aria-label="Live card preview" className="w-full">

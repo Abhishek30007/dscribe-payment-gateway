@@ -16,7 +16,7 @@ import {
   validatePaymentForm,
 } from '../src/utils/cardValidation';
 
-describe('SLICE-1: Card formatting, BIN detection & validation (BR-1, BR-2)', () => {
+describe('Card formatting, BIN detection & validation', () => {
   describe('detectCardNetwork', () => {
     it('detects Visa for numbers starting with 4', () => {
       expect(detectCardNetwork('4')).toBe('visa');

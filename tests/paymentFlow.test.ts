@@ -14,7 +14,7 @@ import { usePaymentStore } from '../src/store/usePaymentStore';
 import type {
   GatewayResponse,
   PaymentPayload,
-  TransactionRecord,
+  Transaction,
 } from '../src/types/payment';
 import {
   STORAGE_KEY,
@@ -33,7 +33,7 @@ const SAMPLE_PAYLOAD: PaymentPayload = {
   expiry: '08/29',
 };
 
-describe('SLICE-2: Mock Gateway, Store, Storage & 6s AbortController Flow (BR-4, BR-5)', () => {
+describe('Mock Gateway, Store, Storage & 6s AbortController Flow', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     localStorage.clear();
@@ -100,7 +100,7 @@ describe('SLICE-2: Mock Gateway, Store, Storage & 6s AbortController Flow (BR-4,
   });
 
   describe('history recovery on load', () => {
-    const interrupted: TransactionRecord = {
+    const interrupted: Transaction = {
       id: 'tx-interrupted',
       amountMinorUnits: 50000,
       currency: 'INR',
@@ -114,7 +114,7 @@ describe('SLICE-2: Mock Gateway, Store, Storage & 6s AbortController Flow (BR-4,
     };
 
     it('changes a saved Processing row to Timeout when the app loads', async () => {
-      const finished: TransactionRecord = {
+      const finished: Transaction = {
         ...interrupted,
         id: 'tx-finished',
         status: 'Success',

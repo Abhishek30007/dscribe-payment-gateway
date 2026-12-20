@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { processMockPayment } from '../services/mockGateway';
 import { usePaymentStore } from '../store/usePaymentStore';
 import type {
-  CardNetwork,
+  CardType,
   CurrencyCode,
   GatewayResponse,
   PaymentFieldErrors,
@@ -15,6 +15,7 @@ import {
   detectCardNetwork,
   formatCardNumber,
   formatExpiryInput,
+  getCvvLength,
   parseAmountToMinorUnits,
   stripNonDigits,
   validatePaymentForm,
@@ -93,7 +94,7 @@ export function usePaymentFlow(options?: UsePaymentFlowOptions) {
     return cancelInFlight;
   }, [cancelInFlight]);
 
-  const cardNetwork: CardNetwork = useMemo(
+  const cardNetwork: CardType = useMemo(
     () => detectCardNetwork(values.cardNumber),
     [values.cardNumber],
   );
@@ -127,9 +128,8 @@ export function usePaymentFlow(options?: UsePaymentFlowOptions) {
         } else if (field === 'expiry') {
           nextValue = formatExpiryInput(rawValue);
         } else if (field === 'cvv') {
-          const currentNetwork = detectCardNetwork(prev.cardNumber);
-          const maxCvv = currentNetwork === 'amex' ? 4 : 3;
-          nextValue = stripNonDigits(rawValue).slice(0, maxCvv);
+          const cvvLength = getCvvLength(detectCardNetwork(prev.cardNumber));
+          nextValue = stripNonDigits(rawValue).slice(0, cvvLength);
         }
 
         return {
@@ -263,9 +263,7 @@ export function usePaymentFlow(options?: UsePaymentFlowOptions) {
   return {
     values,
     errors: visibleErrors,
-    touched,
     cardNetwork,
-    isFormValid,
     isSubmitDisabled,
     isProcessing,
     status,

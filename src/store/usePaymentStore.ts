@@ -1,9 +1,9 @@
 import { create } from 'zustand';
 import type {
   FailureKind,
-  PaymentLifecycleStatus,
+  PaymentStatus,
   PaymentPayload,
-  TransactionRecord,
+  Transaction,
   TransactionStatus,
 } from '../types/payment';
 import {
@@ -15,7 +15,7 @@ import {
 export const MAX_PAYMENT_ATTEMPTS = 3;
 
 interface PaymentStoreState {
-  status: PaymentLifecycleStatus;
+  status: PaymentStatus;
   activeTransactionId: string | null;
   activePayload: PaymentPayload | null;
   attemptCount: number;
@@ -23,7 +23,7 @@ interface PaymentStoreState {
   lastErrorReason: string | null;
   failureKind: FailureKind | null;
   lastGatewayReference: string | null;
-  transactions: TransactionRecord[];
+  transactions: Transaction[];
   selectedTransactionId: string | null;
   startPayment: (payload: PaymentPayload) => void;
   prepareRetry: () => boolean;
@@ -45,7 +45,7 @@ function buildRecord(
   attempts: number,
   lastErrorReason: string | null,
   gatewayReference?: string,
-): TransactionRecord {
+): Transaction {
   return {
     id: payload.transactionId,
     amountMinorUnits: payload.amountMinorUnits,
@@ -58,6 +58,39 @@ function buildRecord(
     cardNetwork: payload.cardNetwork,
     cardholderName: payload.cardholderName,
     ...(gatewayReference !== undefined ? { gatewayReference } : {}),
+  };
+}
+
+interface AttemptOutcome {
+  status: Exclude<TransactionStatus, 'Processing'>;
+  lastErrorReason: string | null;
+  failureKind: FailureKind | null;
+  lastGatewayReference: string | null;
+}
+
+/**
+ * Applies an outcome to the active payment and its history row.
+ * An outcome for any other transaction is stale and leaves the state unchanged.
+ */
+function settleAttempt(
+  state: PaymentStoreState,
+  transactionId: string,
+  outcome: AttemptOutcome,
+): Partial<PaymentStoreState> {
+  if (state.activeTransactionId !== transactionId || !state.activePayload) {
+    return state;
+  }
+
+  const record = buildRecord(
+    state.activePayload,
+    outcome.status,
+    state.attemptCount,
+    outcome.lastErrorReason,
+    outcome.lastGatewayReference ?? undefined,
+  );
+  return {
+    ...outcome,
+    transactions: upsertTransaction(record, state.transactions),
   };
 }
 
@@ -120,80 +153,36 @@ export const usePaymentStore = create<PaymentStoreState>((set, get) => ({
   },
 
   markSuccess: (transactionId, gatewayReference) => {
-    const state = get();
-    if (
-      state.activeTransactionId !== transactionId ||
-      !state.activePayload
-    ) {
-      return;
-    }
-
-    const record = buildRecord(
-      state.activePayload,
-      'Success',
-      state.attemptCount,
-      null,
-      gatewayReference,
+    set((state) =>
+      settleAttempt(state, transactionId, {
+        status: 'Success',
+        lastErrorReason: null,
+        failureKind: null,
+        lastGatewayReference: gatewayReference,
+      }),
     );
-    const nextTransactions = upsertTransaction(record, state.transactions);
-
-    set({
-      status: 'Success',
-      lastErrorReason: null,
-      lastGatewayReference: gatewayReference,
-      transactions: nextTransactions,
-    });
   },
 
   markFailed: (transactionId, reason, failureKind) => {
-    const state = get();
-    if (
-      state.activeTransactionId !== transactionId ||
-      !state.activePayload
-    ) {
-      return;
-    }
-
-    const record = buildRecord(
-      state.activePayload,
-      'Failed',
-      state.attemptCount,
-      reason,
+    set((state) =>
+      settleAttempt(state, transactionId, {
+        status: 'Failed',
+        lastErrorReason: reason,
+        failureKind,
+        lastGatewayReference: null,
+      }),
     );
-    const nextTransactions = upsertTransaction(record, state.transactions);
-
-    set({
-      status: 'Failed',
-      lastErrorReason: reason,
-      failureKind,
-      lastGatewayReference: null,
-      transactions: nextTransactions,
-    });
   },
 
   markTimeout: (transactionId, reason) => {
-    const state = get();
-    if (
-      state.activeTransactionId !== transactionId ||
-      !state.activePayload
-    ) {
-      return;
-    }
-
-    const record = buildRecord(
-      state.activePayload,
-      'Timeout',
-      state.attemptCount,
-      reason,
+    set((state) =>
+      settleAttempt(state, transactionId, {
+        status: 'Timeout',
+        lastErrorReason: reason,
+        failureKind: null,
+        lastGatewayReference: null,
+      }),
     );
-    const nextTransactions = upsertTransaction(record, state.transactions);
-
-    set({
-      status: 'Timeout',
-      lastErrorReason: reason,
-      lastGatewayReference: null,
-      transactions: nextTransactions,
-    });
   },
 
   resetFlow: () => {

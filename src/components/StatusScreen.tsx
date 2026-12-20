@@ -249,9 +249,8 @@ export function StatusScreen({
 
           {isTimeout && (
             <p className="rounded-lg border border-amber-300 bg-white/80 px-3 py-2 text-xs font-semibold text-amber-950">
-              This payment may have gone through. Check your transaction history
-              and bank statement before starting a new payment, which will use a
-              new transaction ID.
+              The previous payment's outcome is unknown. Check your history
+              before paying again.
             </p>
           )}
 

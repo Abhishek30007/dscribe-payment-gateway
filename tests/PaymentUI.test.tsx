@@ -380,15 +380,15 @@ describe('Payment UI, Live Preview, A11y, Focus Management & History Modal', () 
       }));
 
       expect(result).toHaveTextContent(/insufficient funds.*We couldn't complete/i);
-      expect(result).not.toHaveTextContent(/before starting a new payment/i);
+      expect(result).not.toHaveTextContent(/outcome is unknown/i);
     });
 
-    it('warns that the outcome is unknown before starting a new payment after a timeout', async () => {
+    it('warns above Start New Payment that the outcome is unknown after a timeout', async () => {
       await submitPayment(slowGateway);
 
-      const result = screen.getByRole('alert');
-      expect(result).toHaveTextContent(/may have gone through/i);
-      expect(result).toHaveTextContent(/before starting a new payment/i);
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /The previous payment's outcome is unknown\. Check your history before paying again\..*Start New Payment/,
+      );
       expect(screen.getByRole('button', { name: /retry payment/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /start new payment/i })).toBeEnabled();
     });

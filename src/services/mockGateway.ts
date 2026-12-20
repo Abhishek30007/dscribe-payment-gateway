@@ -8,7 +8,7 @@ interface FailureScenario {
   reason: string;
 }
 
-const FAILURE_SCENARIOS: readonly FailureScenario[] = [
+const FAILURE_SCENARIOS: readonly [FailureScenario, ...FailureScenario[]] = [
   {
     errorCode: 'INSUFFICIENT_FUNDS',
     reason: 'Card declined by issuer due to insufficient funds.',
@@ -90,7 +90,7 @@ export function processMockPayment(
 
       const scenarioIndex = Math.floor(rng() * FAILURE_SCENARIOS.length);
       const scenario =
-        FAILURE_SCENARIOS[scenarioIndex] ?? FAILURE_SCENARIOS[0]!;
+        FAILURE_SCENARIOS[scenarioIndex] ?? FAILURE_SCENARIOS[0];
       resolve({
         ok: false,
         errorCode: scenario.errorCode,

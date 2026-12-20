@@ -226,8 +226,7 @@ export function StatusScreen({
               isTimeout ? 'text-amber-950' : 'text-rose-950'
             }`}
           >
-            {lastErrorReason ??
-              'The payment could not be completed. Please review and try again.'}
+            {lastErrorReason ?? 'The payment could not be completed.'}
           </p>
 
           {activeTransactionId && (
@@ -238,8 +237,16 @@ export function StatusScreen({
 
           {!canRetry && (
             <p className="rounded-lg border border-rose-300 bg-white/80 px-3 py-2 text-xs font-semibold text-rose-900">
-              Maximum of {maxAttempts} attempts reached for this transaction.
-              Retry is disabled; start a new payment to try again.
+              Maximum of {maxAttempts} attempts reached. Retry is disabled for
+              this transaction.
+            </p>
+          )}
+
+          {isTimeout && (
+            <p className="rounded-lg border border-amber-300 bg-white/80 px-3 py-2 text-xs font-semibold text-amber-950">
+              This payment may have gone through. Check your transaction history
+              and bank statement before starting a new payment, which will use a
+              new transaction ID.
             </p>
           )}
 

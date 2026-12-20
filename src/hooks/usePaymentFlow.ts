@@ -26,6 +26,10 @@ const TIMEOUT_MESSAGE =
   'Your payment timed out before we got a response. You can retry safely with the same transaction ID.';
 const NETWORK_ERROR_MESSAGE =
   'We could not reach the payment service. Check your internet connection and try again.';
+const FINAL_TIMEOUT_MESSAGE =
+  'Your payment timed out and no retries remain for this transaction ID. We could not confirm the payment status.';
+const FINAL_NETWORK_ERROR_MESSAGE =
+  'We could not reach the payment service, and no retries remain for this transaction ID.';
 
 export type PaymentGatewayFn = (
   payload: PaymentPayload,
@@ -181,10 +185,21 @@ export function usePaymentFlow(options?: UsePaymentFlowOptions) {
           return;
         }
 
+        const { attemptCount: attempt, maxAttempts: limit } =
+          usePaymentStore.getState();
+        const isFinalAttempt = attempt >= limit;
+
         if (timedOut) {
-          markTimeout(payload.transactionId, TIMEOUT_MESSAGE);
+          markTimeout(
+            payload.transactionId,
+            isFinalAttempt ? FINAL_TIMEOUT_MESSAGE : TIMEOUT_MESSAGE,
+          );
         } else {
-          markFailed(payload.transactionId, NETWORK_ERROR_MESSAGE, 'network');
+          markFailed(
+            payload.transactionId,
+            isFinalAttempt ? FINAL_NETWORK_ERROR_MESSAGE : NETWORK_ERROR_MESSAGE,
+            'network',
+          );
         }
       } finally {
         clearTimeout(timeoutId);

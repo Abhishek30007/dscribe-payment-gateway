@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
+import { PAYMENT_TIMEOUT_MS, type PaymentGatewayFn } from '../src/hooks/usePaymentFlow';
+import { processMockPayment } from '../src/services/mockGateway';
 import { usePaymentStore } from '../src/store/usePaymentStore';
 import type {
   GatewayResponse,
@@ -299,6 +301,95 @@ describe('Payment UI, Live Preview, A11y, Focus Management & History Modal', () 
 
     await user.click(screen.getByRole('button', { name: /start new payment/i }));
     expect(screen.getByLabelText(/amount/i)).toHaveFocus();
+  });
+
+  describe('final attempt and timeout messages', () => {
+    const slowGateway: PaymentGatewayFn = (payload, signal) =>
+      processMockPayment(payload, signal, () => 0.95);
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    async function clickAndSettle(buttonName: RegExp): Promise<void> {
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: buttonName }));
+        await vi.advanceTimersByTimeAsync(PAYMENT_TIMEOUT_MS);
+      });
+    }
+
+    async function submitPayment(gateway: PaymentGatewayFn): Promise<void> {
+      render(<App gateway={gateway} />);
+      const fields: [RegExp, string][] = [
+        [/cardholder name/i, 'Abhishek Kumar'],
+        [/card number/i, '4242424242424242'],
+        [/expiry/i, '0829'],
+        [/cvv/i, '123'],
+        [/amount/i, '500'],
+      ];
+      for (const [label, value] of fields) {
+        fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      }
+      await clickAndSettle(/^pay/i);
+    }
+
+    async function useAllAttempts(gateway: PaymentGatewayFn): Promise<HTMLElement> {
+      await submitPayment(gateway);
+      await clickAndSettle(/retry payment/i);
+      await clickAndSettle(/retry payment/i);
+
+      const result = screen.getByRole('alert');
+      expect(result).toHaveTextContent('Attempt 3 of 3');
+      expect(result).toHaveTextContent(/maximum of 3 attempts reached/i);
+      expect(result).not.toHaveTextContent(/retry safely|try again/i);
+      expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument();
+      expect(usePaymentStore.getState().transactions).toHaveLength(1);
+      return result;
+    }
+
+    it('says the status is unconfirmed after the third timeout, also in history', async () => {
+      const result = await useAllAttempts(slowGateway);
+
+      expect(result).toHaveTextContent(/no retries remain for this transaction ID/i);
+      expect(result).toHaveTextContent(/could not confirm/i);
+      expect(usePaymentStore.getState().transactions[0]?.lastErrorReason).toMatch(
+        /no retries remain/i,
+      );
+    });
+
+    it('shows a final message after the third network error', async () => {
+      const result = await useAllAttempts(async () => {
+        throw new TypeError('Failed to fetch');
+      });
+
+      expect(result).toHaveTextContent('Connection problem');
+      expect(result).toHaveTextContent(/no retries remain for this transaction ID/i);
+    });
+
+    it('keeps the decline reason after the third decline', async () => {
+      const result = await useAllAttempts(async () => ({
+        ok: false,
+        errorCode: 'INSUFFICIENT_FUNDS',
+        reason: 'Card declined by issuer due to insufficient funds.',
+      }));
+
+      expect(result).toHaveTextContent(/insufficient funds/i);
+      expect(result).not.toHaveTextContent(/before starting a new payment/i);
+    });
+
+    it('warns that the outcome is unknown before starting a new payment after a timeout', async () => {
+      await submitPayment(slowGateway);
+
+      const result = screen.getByRole('alert');
+      expect(result).toHaveTextContent(/may have gone through/i);
+      expect(result).toHaveTextContent(/before starting a new payment/i);
+      expect(screen.getByRole('button', { name: /retry payment/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /start new payment/i })).toBeEnabled();
+    });
   });
 
   describe('transaction history', () => {

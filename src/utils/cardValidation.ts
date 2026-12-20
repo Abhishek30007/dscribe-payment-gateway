@@ -329,9 +329,10 @@ export function validateAmount(rawAmount: string): string | undefined {
     return 'Amount can have at most 2 decimal places.';
   }
 
-  const minorUnits = parseAmountToMinorUnits(trimmed);
-  if (minorUnits === null || minorUnits <= 0) {
-    return 'Amount must be greater than 0.';
+  if (parseAmountToMinorUnits(trimmed) === null) {
+    return /[1-9]/.test(trimmed)
+      ? 'Amount is too large.'
+      : 'Amount must be greater than 0.';
   }
 
   return undefined;

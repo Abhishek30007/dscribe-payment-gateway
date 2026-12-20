@@ -70,6 +70,7 @@ The payment status and the history are used by several parts of the page. Zustan
 - American Express numbers have 15 digits, shown in groups of 4-6-5 as printed on the card. Their CVV has 4 digits. Visa and Mastercard use groups of 4 and a 3-digit CVV.
 - Other card networks are rejected.
 - Amounts can have up to 2 decimal places. Commas may only separate thousands, so `1,499` and `1,00,000` are accepted and `1,50` is not.
+- If the browser is offline, the payment fails at once with a connection message, without the 2-second processing step.
 - After a timeout the outcome is unknown. Reusing the transaction ID is what would let a real gateway recognise a retry as the same payment.
 
 ## What is incomplete

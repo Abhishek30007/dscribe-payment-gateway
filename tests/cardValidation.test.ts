@@ -158,6 +158,12 @@ describe('Card formatting, BIN detection & validation', () => {
       expect(validateAmount('1,499.999')).toMatch(/2 decimal/i);
     });
 
+    it('says when an amount is too large, and still rejects zero and negatives', () => {
+      expect(validateAmount('999999999999999999')).toBe('Amount is too large.');
+      expect(validateAmount('0.00')).toMatch(/greater than 0/i);
+      expect(validateAmount('-5')).toMatch(/greater than 0/i);
+    });
+
     it('formats minor units cleanly for INR, USD, and EUR', () => {
       expect(formatMinorUnits(149950, 'INR')).toContain('1,499.50');
       expect(formatMinorUnits(2500, 'USD')).toBe('$25.00');

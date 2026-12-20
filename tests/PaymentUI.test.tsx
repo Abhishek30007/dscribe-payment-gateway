@@ -182,4 +182,32 @@ describe('SLICE-3: Payment UI, Live Preview, A11y, Focus Management & History Mo
       expect(screen.getAllByRole('button', { name: /view transaction/i })).toHaveLength(1);
     },
   );
+
+  it('shows the network message, never the raw error, when the gateway call is rejected', async () => {
+    const user = userEvent.setup();
+    const rejectingGateway = async (): Promise<GatewayResponse> => {
+      throw new TypeError('ECONNREFUSED 10.0.0.1:443');
+    };
+    render(<App gateway={rejectingGateway} />);
+
+    await user.type(screen.getByLabelText(/cardholder name/i), 'Abhishek Kumar');
+    await user.type(screen.getByLabelText(/card number/i), '4242424242424242');
+    await user.type(screen.getByLabelText(/expiry/i), '0829');
+    await user.type(screen.getByLabelText(/cvv/i), '123');
+    await user.type(screen.getByLabelText(/amount/i), '500');
+    await user.click(screen.getByRole('button', { name: /^pay/i }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Connection problem' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /could not reach the payment service/i,
+    );
+    expect(screen.getByRole('button', { name: /retry payment/i })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/ECONNREFUSED/);
+    expect(usePaymentStore.getState().transactions[0]).toMatchObject({
+      status: 'Failed',
+      lastErrorReason: expect.stringMatching(/could not reach the payment service/i),
+    });
+  });
 });

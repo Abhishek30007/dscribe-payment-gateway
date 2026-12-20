@@ -46,6 +46,8 @@ export type GatewayResponse =
       reason: string;
     };
 
+export type FailureKind = 'declined' | 'network';
+
 export type TransactionStatus = Exclude<PaymentLifecycleStatus, 'Idle'>;
 
 export interface TransactionRecord {

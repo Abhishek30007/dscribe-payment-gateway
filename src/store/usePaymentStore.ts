@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type {
+  FailureKind,
   PaymentLifecycleStatus,
   PaymentPayload,
   TransactionRecord,
@@ -20,13 +21,18 @@ interface PaymentStoreState {
   attemptCount: number;
   maxAttempts: number;
   lastErrorReason: string | null;
+  failureKind: FailureKind | null;
   lastGatewayReference: string | null;
   transactions: TransactionRecord[];
   selectedTransactionId: string | null;
   startPayment: (payload: PaymentPayload) => void;
   prepareRetry: () => boolean;
   markSuccess: (transactionId: string, gatewayReference: string) => void;
-  markFailed: (transactionId: string, reason: string) => void;
+  markFailed: (
+    transactionId: string,
+    reason: string,
+    failureKind: FailureKind,
+  ) => void;
   markTimeout: (transactionId: string, reason: string) => void;
   resetFlow: () => void;
   selectTransaction: (transactionId: string | null) => void;
@@ -62,6 +68,7 @@ export const usePaymentStore = create<PaymentStoreState>((set, get) => ({
   attemptCount: 0,
   maxAttempts: MAX_PAYMENT_ATTEMPTS,
   lastErrorReason: null,
+  failureKind: null,
   lastGatewayReference: null,
   transactions: loadTransactions(),
   selectedTransactionId: null,
@@ -75,6 +82,7 @@ export const usePaymentStore = create<PaymentStoreState>((set, get) => ({
       activePayload: payload,
       attemptCount: 1,
       lastErrorReason: null,
+      failureKind: null,
       lastGatewayReference: null,
       transactions: nextTransactions,
     });
@@ -83,7 +91,7 @@ export const usePaymentStore = create<PaymentStoreState>((set, get) => ({
   prepareRetry: () => {
     const state = get();
     if (
-      state.status === 'Processing' ||
+      (state.status !== 'Failed' && state.status !== 'Timeout') ||
       !state.activeTransactionId ||
       !state.activePayload ||
       state.attemptCount >= state.maxAttempts
@@ -104,6 +112,7 @@ export const usePaymentStore = create<PaymentStoreState>((set, get) => ({
       status: 'Processing',
       attemptCount: nextAttempt,
       lastErrorReason: null,
+      failureKind: null,
       lastGatewayReference: null,
       transactions: nextTransactions,
     });
@@ -136,7 +145,7 @@ export const usePaymentStore = create<PaymentStoreState>((set, get) => ({
     });
   },
 
-  markFailed: (transactionId, reason) => {
+  markFailed: (transactionId, reason, failureKind) => {
     const state = get();
     if (
       state.activeTransactionId !== transactionId ||
@@ -156,6 +165,7 @@ export const usePaymentStore = create<PaymentStoreState>((set, get) => ({
     set({
       status: 'Failed',
       lastErrorReason: reason,
+      failureKind,
       lastGatewayReference: null,
       transactions: nextTransactions,
     });
@@ -193,6 +203,7 @@ export const usePaymentStore = create<PaymentStoreState>((set, get) => ({
       activePayload: null,
       attemptCount: 0,
       lastErrorReason: null,
+      failureKind: null,
       lastGatewayReference: null,
     });
   },

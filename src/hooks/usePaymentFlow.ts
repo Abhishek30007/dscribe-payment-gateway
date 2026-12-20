@@ -21,10 +21,10 @@ import {
 } from '../utils/cardValidation';
 
 export const PAYMENT_TIMEOUT_MS = 6000;
-const FRIENDLY_TIMEOUT_MESSAGE =
-  'Payment gateway timed out after 6 seconds. No charge was captured.';
-const FRIENDLY_UNEXPECTED_ERROR =
-  'Unable to reach the payment gateway right now. Please try again.';
+const TIMEOUT_MESSAGE =
+  'Your payment timed out before we got a response. You can retry safely with the same transaction ID.';
+const NETWORK_ERROR_MESSAGE =
+  'We could not reach the payment service. Check your internet connection and try again.';
 
 export type PaymentGatewayFn = (
   payload: PaymentPayload,
@@ -53,13 +53,6 @@ const ALL_FIELDS: readonly PaymentFieldName[] = [
   'currency',
 ];
 
-function isAbortError(error: unknown): boolean {
-  return (
-    (error instanceof DOMException || error instanceof Error) &&
-    error.name === 'AbortError'
-  );
-}
-
 /**
  * Custom hook encapsulating live form validation, card formatting,
  * idempotent payment submission, 6s AbortController timeout, and retry flow.
@@ -73,6 +66,7 @@ export function usePaymentFlow(options?: UsePaymentFlowOptions) {
   const attemptCount = usePaymentStore((s) => s.attemptCount);
   const maxAttempts = usePaymentStore((s) => s.maxAttempts);
   const lastErrorReason = usePaymentStore((s) => s.lastErrorReason);
+  const failureKind = usePaymentStore((s) => s.failureKind);
   const lastGatewayReference = usePaymentStore((s) => s.lastGatewayReference);
   const transactions = usePaymentStore((s) => s.transactions);
   const selectedTransactionId = usePaymentStore((s) => s.selectedTransactionId);
@@ -89,24 +83,15 @@ export function usePaymentFlow(options?: UsePaymentFlowOptions) {
   const [touched, setTouched] = useState<PaymentTouchedFields>({});
 
   const activeAbortRef = useRef<AbortController | null>(null);
-  const activeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const cleanupInFlight = useCallback(() => {
-    if (activeTimerRef.current !== null) {
-      clearTimeout(activeTimerRef.current);
-      activeTimerRef.current = null;
-    }
-    if (activeAbortRef.current !== null) {
-      activeAbortRef.current.abort();
-      activeAbortRef.current = null;
-    }
+  const cancelInFlight = useCallback(() => {
+    activeAbortRef.current?.abort();
+    activeAbortRef.current = null;
   }, []);
 
   useEffect(() => {
-    return () => {
-      cleanupInFlight();
-    };
-  }, [cleanupInFlight]);
+    return cancelInFlight;
+  }, [cancelInFlight]);
 
   const cardNetwork: CardNetwork = useMemo(
     () => detectCardNetwork(values.cardNumber),
@@ -168,46 +153,49 @@ export function usePaymentFlow(options?: UsePaymentFlowOptions) {
 
   const executeAttempt = useCallback(
     async (payload: PaymentPayload): Promise<void> => {
-      cleanupInFlight();
+      cancelInFlight();
 
       const controller = new AbortController();
       activeAbortRef.current = controller;
+      // Reset and unmount clear the ref, so a cancelled attempt is no longer current.
+      const isCurrentAttempt = (): boolean =>
+        activeAbortRef.current === controller;
 
       let timedOut = false;
-      activeTimerRef.current = setTimeout(() => {
+      const timeoutId = setTimeout(() => {
         timedOut = true;
         controller.abort();
       }, PAYMENT_TIMEOUT_MS);
 
       try {
         const response = await gateway(payload, controller.signal);
-        if (activeTimerRef.current !== null) {
-          clearTimeout(activeTimerRef.current);
-          activeTimerRef.current = null;
+        if (!isCurrentAttempt()) {
+          return;
         }
-        activeAbortRef.current = null;
 
         if (response.ok) {
           markSuccess(payload.transactionId, response.gatewayReference);
         } else {
-          markFailed(payload.transactionId, response.reason);
+          markFailed(payload.transactionId, response.reason, 'declined');
         }
-      } catch (error: unknown) {
-        if (activeTimerRef.current !== null) {
-          clearTimeout(activeTimerRef.current);
-          activeTimerRef.current = null;
-        }
-        activeAbortRef.current = null;
-
-        if (timedOut || isAbortError(error)) {
-          markTimeout(payload.transactionId, FRIENDLY_TIMEOUT_MESSAGE);
+      } catch {
+        if (!isCurrentAttempt()) {
           return;
         }
 
-        markFailed(payload.transactionId, FRIENDLY_UNEXPECTED_ERROR);
+        if (timedOut) {
+          markTimeout(payload.transactionId, TIMEOUT_MESSAGE);
+        } else {
+          markFailed(payload.transactionId, NETWORK_ERROR_MESSAGE, 'network');
+        }
+      } finally {
+        clearTimeout(timeoutId);
+        if (isCurrentAttempt()) {
+          activeAbortRef.current = null;
+        }
       }
     },
-    [cleanupInFlight, gateway, markFailed, markSuccess, markTimeout],
+    [cancelInFlight, gateway, markFailed, markSuccess, markTimeout],
   );
 
   const handleSubmit = useCallback(async (): Promise<void> => {
@@ -264,14 +252,14 @@ export function usePaymentFlow(options?: UsePaymentFlowOptions) {
 
   const handleReset = useCallback(
     (clearInputs: boolean = false) => {
-      cleanupInFlight();
+      cancelInFlight();
       resetFlow();
       if (clearInputs) {
         setValues(INITIAL_FORM_VALUES);
         setTouched({});
       }
     },
-    [cleanupInFlight, resetFlow],
+    [cancelInFlight, resetFlow],
   );
 
   return {
@@ -289,6 +277,7 @@ export function usePaymentFlow(options?: UsePaymentFlowOptions) {
     maxAttempts,
     canRetry,
     lastErrorReason,
+    failureKind,
     lastGatewayReference,
     transactions,
     selectedTransactionId,

@@ -1,6 +1,10 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type PaymentGatewayFn, usePaymentFlow } from '../src/hooks/usePaymentFlow';
+import {
+  PAYMENT_TIMEOUT_MS,
+  type PaymentGatewayFn,
+  usePaymentFlow,
+} from '../src/hooks/usePaymentFlow';
 import {
   GATEWAY_RESPONSE_DELAY_MS,
   GATEWAY_SLOW_DELAY_MS,
@@ -122,6 +126,14 @@ describe('SLICE-2: Mock Gateway, Store, Storage & 6s AbortController Flow (BR-4,
       controller.abort();
 
       await rejectionCheck;
+    });
+
+    it('rejects with a network error when the browser is offline', async () => {
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+
+      await expect(
+        processMockPayment(SAMPLE_PAYLOAD, new AbortController().signal),
+      ).rejects.toMatchObject({ name: 'NetworkError' });
     });
 
     it('resolves if slow 8000ms branch is not aborted', async () => {
@@ -272,9 +284,8 @@ describe('SLICE-2: Mock Gateway, Store, Storage & 6s AbortController Flow (BR-4,
       },
       {
         status: 'Timeout',
-        gateway: async () => {
-          throw new DOMException('Request timed out', 'AbortError');
-        },
+        gateway: (payload, signal) =>
+          processMockPayment(payload, signal, () => 0.95),
       },
     ])('ignores a second submit after $status', async ({ status, gateway }) => {
       const gatewaySpy = vi.fn(gateway);
@@ -289,7 +300,8 @@ describe('SLICE-2: Mock Gateway, Store, Storage & 6s AbortController Flow (BR-4,
       });
 
       await act(async () => {
-        await result.current.handleSubmit();
+        void result.current.handleSubmit();
+        await vi.advanceTimersByTimeAsync(PAYMENT_TIMEOUT_MS);
       });
       expect(result.current.status).toBe(status);
       expect(result.current.isSubmitDisabled).toBe(true);
@@ -300,5 +312,90 @@ describe('SLICE-2: Mock Gateway, Store, Storage & 6s AbortController Flow (BR-4,
       expect(gatewaySpy).toHaveBeenCalledTimes(1);
       expect(result.current.transactions).toHaveLength(1);
     });
+
+    it('does not call the gateway again when retrying after Success', async () => {
+      const gateway = vi.fn<PaymentGatewayFn>(async () => ({
+        ok: true,
+        gatewayReference: 'DSB-4242',
+        settledAt: '2026-12-18T12:00:00.000Z',
+      }));
+      const { result } = renderHook(() => usePaymentFlow({ gateway }));
+
+      act(() => {
+        result.current.handleFieldChange('cardholderName', 'Abhishek Kumar');
+        result.current.handleFieldChange('cardNumber', '4242424242424242');
+        result.current.handleFieldChange('expiry', '08/29');
+        result.current.handleFieldChange('cvv', '123');
+        result.current.handleFieldChange('amount', '250.00');
+      });
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+      await act(async () => {
+        await result.current.handleRetry();
+      });
+
+      expect(gateway).toHaveBeenCalledTimes(1);
+      expect(result.current.status).toBe('Success');
+      expect(result.current.attemptCount).toBe(1);
+    });
+
+    it('reports an abort that our timer did not cause as a network error, not a timeout', async () => {
+      const gateway: PaymentGatewayFn = async () => {
+        throw new DOMException('Aborted elsewhere', 'AbortError');
+      };
+      const { result } = renderHook(() => usePaymentFlow({ gateway }));
+
+      act(() => {
+        result.current.handleFieldChange('cardholderName', 'Abhishek Kumar');
+        result.current.handleFieldChange('cardNumber', '4242424242424242');
+        result.current.handleFieldChange('expiry', '08/29');
+        result.current.handleFieldChange('cvv', '123');
+        result.current.handleFieldChange('amount', '250.00');
+      });
+      await act(async () => {
+        await result.current.handleSubmit();
+      });
+
+      expect(result.current.status).toBe('Failed');
+      expect(result.current.failureKind).toBe('network');
+    });
+
+    it.each(['reset', 'unmount'] as const)(
+      'ignores the abort caused by %s',
+      async (cause) => {
+        const { result, unmount } = renderHook(() =>
+          usePaymentFlow({
+            gateway: (payload, signal) =>
+              processMockPayment(payload, signal, () => 0.95),
+          }),
+        );
+
+        act(() => {
+          result.current.handleFieldChange('cardholderName', 'Abhishek Kumar');
+          result.current.handleFieldChange('cardNumber', '4242424242424242');
+          result.current.handleFieldChange('expiry', '08/29');
+          result.current.handleFieldChange('cvv', '123');
+          result.current.handleFieldChange('amount', '250.00');
+        });
+        act(() => {
+          void result.current.handleSubmit();
+        });
+        act(() => {
+          if (cause === 'reset') {
+            result.current.handleReset();
+          } else {
+            unmount();
+          }
+        });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(PAYMENT_TIMEOUT_MS);
+        });
+
+        const { status, lastErrorReason } = usePaymentStore.getState();
+        expect(status).toBe(cause === 'reset' ? 'Idle' : 'Processing');
+        expect(lastErrorReason).toBeNull();
+      },
+    );
   });
 });

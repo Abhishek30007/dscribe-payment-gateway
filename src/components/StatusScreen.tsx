@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type {
+  FailureKind,
   PaymentLifecycleStatus,
   PaymentPayload,
 } from '../types/payment';
@@ -21,6 +22,7 @@ interface StatusScreenProps {
   activePayload: PaymentPayload | null;
   lastGatewayReference: string | null;
   lastErrorReason: string | null;
+  failureKind: FailureKind | null;
   canRetry: boolean;
   onRetry: () => Promise<void>;
   onReset: (clearInputs?: boolean) => void;
@@ -37,6 +39,7 @@ export function StatusScreen({
   activePayload,
   lastGatewayReference,
   lastErrorReason,
+  failureKind,
   canRetry,
   onRetry,
   onReset,
@@ -167,6 +170,8 @@ export function StatusScreen({
   }
 
   const isTimeout = status === 'Timeout';
+  const failureHeading =
+    failureKind === 'network' ? 'Connection problem' : 'Payment Failed';
 
   return (
     <section
@@ -202,7 +207,7 @@ export function StatusScreen({
                   : 'text-rose-950 focus-visible:ring-rose-700'
               }`}
             >
-              {isTimeout ? 'Payment Timed Out' : 'Payment Failed'}
+              {isTimeout ? 'Payment Timed Out' : failureHeading}
             </h2>
             <span
               className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${

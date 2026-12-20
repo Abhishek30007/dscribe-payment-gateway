@@ -55,6 +55,7 @@ export function App({ gateway }: AppProps) {
               activePayload={flow.activePayload}
               lastGatewayReference={flow.lastGatewayReference}
               lastErrorReason={flow.lastErrorReason}
+              failureKind={flow.failureKind}
               canRetry={flow.canRetry}
               onRetry={flow.handleRetry}
               onReset={flow.handleReset}

@@ -37,6 +37,7 @@ function buildGatewayReference(transactionId: string): string {
  * - ~60% Success after ~2s
  * - ~25% Failed with realistic decline reason after ~2s
  * - ~15% Slow response (8s delay) that honours AbortSignal cancellation
+ * Rejects with a NetworkError when the browser is offline.
  */
 export function processMockPayment(
   payload: PaymentPayload,
@@ -45,6 +46,12 @@ export function processMockPayment(
 ): Promise<GatewayResponse> {
   if (signal.aborted) {
     return Promise.reject(createAbortError());
+  }
+
+  if (!navigator.onLine) {
+    return Promise.reject(
+      new DOMException('The browser is offline.', 'NetworkError'),
+    );
   }
 
   const roll = rng();
